@@ -83,10 +83,11 @@ class AboutFragment : PreferenceFragmentCompat() {
                 } catch (_: Exception) {
                     BuildConfig.versionName
                 }
-                val displayVersionName = if (fullVersionName.contains("K")) fullVersionName else "$fullVersionName (K1)"
+                val displayVersionName = if (fullVersionName.contains("K") || fullVersionName.contains("k")) fullVersionName else "$fullVersionName (K1)"
+                val versionSummary = "$displayVersionName (点击更新)"
 
-                addPreference(R.string.version, displayVersionName) {
-                    val uri = Uri.parse("${CustomConstant.YUYAN_IME_REPO}/releases/latest")
+                addPreference(R.string.version, versionSummary) {
+                    val uri = Uri.parse("${CustomConstant.YUYAN_IME_REPO}/releases/")
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                 }
                 addPreference("K版源代码", getString(R.string.github_repo)) {
