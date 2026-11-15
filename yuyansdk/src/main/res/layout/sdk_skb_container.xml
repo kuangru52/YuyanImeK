@@ -31,16 +31,6 @@
             android:layout_centerHorizontal="true"
             android:layout_alignParentTop="true">
 
-            <!-- 专用的背景 View -->
-            <View
-                android:id="@+id/v_background_blur_layer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_alignTop="@+id/ll_foreground_content"
-                android:layout_alignBottom="@+id/ll_foreground_content"
-                android:layout_alignStart="@+id/ll_foreground_content"
-                android:layout_alignEnd="@+id/ll_foreground_content"/>
-
             <!-- 前景内容层：候选词工具栏 + 键盘按键区 -->
             <LinearLayout
                 android:id="@+id/ll_foreground_content"

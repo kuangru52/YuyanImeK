@@ -32,6 +32,9 @@
             android:id="@+id/action_settingsFragment_to_fullDisplayKeyboardFragment"
             app:destination="@id/fullDisplayKeyboardFragment" />
         <action
+            android:id="@+id/action_settingsFragment_to_keyboardBlurFragment"
+            app:destination="@id/keyboardBlurFragment" />
+        <action
             android:id="@+id/action_settingsFragment_to_voiceSettingsFragment"
             app:destination="@id/voiceSettingsFragment" />
         <action
@@ -87,6 +90,10 @@
         android:id="@+id/fullDisplayKeyboardFragment"
         android:name="com.yuyan.imemodule.ui.fragment.FullDisplayKeyboardFragment"
         android:label="@string/full_display_keyboard" />
+    <fragment
+        android:id="@+id/keyboardBlurFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.KeyboardBlurFragment"
+        android:label="@string/keyboard_blur_title" />
     <fragment
         android:id="@+id/voiceSettingsFragment"
         android:name="com.yuyan.imemodule.ui.fragment.VoiceSettingsFragment"

@@ -202,67 +202,83 @@ class VoiceRecognitionHandler(
         resetInputBoxBookkeeping()
     }
 
+    private fun postToMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post(action)
+        }
+    }
+
     fun finishRecognition() {
-        if (!::speechRecognitionManager.isInitialized) return
-        if (finishing) return
-        if (sessionAbandoned) {
+        postToMain {
+            if (!::speechRecognitionManager.isInitialized) {
+                onVoiceComplete()
+                return@postToMain
+            }
+            if (finishing) return@postToMain
+            if (sessionAbandoned) {
+                speechRecognitionManager.stopRecognition()
+                onVoiceComplete()
+                return@postToMain
+            }
+            if (lastPartialText.isEmpty()) {
+                speechRecognitionManager.stopRecognition()
+                onVoiceComplete()
+                return@postToMain
+            }
+            finishing = true
+            onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.PROCESSING))
+            mainHandler.removeCallbacks(finishTimeoutRunnable)
+            mainHandler.postDelayed(finishTimeoutRunnable, FINISH_TIMEOUT_MS)
             speechRecognitionManager.stopRecognition()
-            return
         }
-        if (lastPartialText.isEmpty()) {
-            speechRecognitionManager.stopRecognition()
-            onVoiceComplete()
-            return
-        }
-        finishing = true
-        onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.PROCESSING))
-        mainHandler.removeCallbacks(finishTimeoutRunnable)
-        mainHandler.postDelayed(finishTimeoutRunnable, FINISH_TIMEOUT_MS)
-        speechRecognitionManager.stopRecognition()
     }
 
     private fun onFinishTimeout() {
-        if (!finishing) return
-        finishing = false
-        commitPendingOnRelease()
-        onVoiceComplete()
+        postToMain {
+            if (!finishing) return@postToMain
+            finishing = false
+            commitPendingOnRelease()
+            onVoiceComplete()
+        }
     }
 
     private fun handleSpeechResult(text: String) {
-        val wasFinishing = finishing
-        if (finishing) {
-            finishing = false
-            mainHandler.removeCallbacks(finishTimeoutRunnable)
-        }
-
-        if (sessionAbandoned) {
-            sessionAbandoned = false
-            lastPartialText = ""
-            onVoiceComplete()
-            return
-        }
-
-        if (suppressDuplicateFinal) {
-            suppressDuplicateFinal = false
-            lastPartialText = ""
-            onVoiceComplete()
-            return
-        }
-
-        val cleanText = normalizeAsrText(text)
-        val ic = getInputConnection()
-        if (ic != null && cleanText.isNotEmpty() && !cleanText.startsWith("错误:")) {
-            reconcileWithInputBox(ic)
-            val visibleText = visibleEngineText(cleanText)
-            if (visibleText.isNotEmpty()) {
-                commitFinal(ic, addPunctuation(visibleText), lastWrittenText)
+        postToMain {
+            if (finishing) {
+                finishing = false
+                mainHandler.removeCallbacks(finishTimeoutRunnable)
             }
-        }
-        lastPartialText = ""
-        resetInputBoxBookkeeping()
 
-        if (!wasFinishing) return
-        onVoiceComplete()
+            if (sessionAbandoned) {
+                sessionAbandoned = false
+                lastPartialText = ""
+                onVoiceComplete()
+                return@postToMain
+            }
+
+            if (suppressDuplicateFinal) {
+                suppressDuplicateFinal = false
+                lastPartialText = ""
+                onVoiceComplete()
+                return@postToMain
+            }
+
+            val cleanText = normalizeAsrText(text)
+            val ic = getInputConnection()
+            if (ic != null && cleanText.isNotEmpty() && !cleanText.startsWith("错误:")) {
+                reconcileWithInputBox(ic)
+                val visibleText = visibleEngineText(cleanText)
+                if (visibleText.isNotEmpty()) {
+                    commitFinal(ic, addPunctuation(visibleText), lastWrittenText)
+                }
+            }
+            lastPartialText = ""
+            resetInputBoxBookkeeping()
+
+            onVoiceComplete()
+        }
     }
 
     private fun commitFinal(ic: InputConnection, finalText: String, partial: String) {
@@ -377,72 +393,82 @@ class VoiceRecognitionHandler(
     }
 
     private fun handlePartialResult(text: String) {
-        if (sessionAbandoned || suppressDuplicateFinal) return
-        val normalized = normalizeAsrText(text)
-        if (normalized == lastPartialText) return
+        postToMain {
+            if (sessionAbandoned || suppressDuplicateFinal) return@postToMain
+            val normalized = normalizeAsrText(text)
+            if (normalized == lastPartialText) return@postToMain
 
-        val ic = getInputConnection()
-        if (ic != null) reconcileWithInputBox(ic)
+            val ic = getInputConnection()
+            if (ic != null) reconcileWithInputBox(ic)
 
-        lastPartialText = normalized
+            lastPartialText = normalized
 
-        val cleanText = visibleEngineText(normalized)
-        if (cleanText.isEmpty()) return
-        
-        if (ic != null) {
-            onComposingWritten()
-            ic.setComposingText(cleanText, 1)
-            lastWrittenText = cleanText
-            verifyInputBoxEcho(ic, cleanText)
+            val cleanText = visibleEngineText(normalized)
+            if (cleanText.isEmpty()) return@postToMain
+            
+            if (ic != null) {
+                onComposingWritten()
+                ic.setComposingText(cleanText, 1)
+                lastWrittenText = cleanText
+                verifyInputBoxEcho(ic, cleanText)
+            }
+            onStateChanged(getState().copy(voiceRecognizedText = cleanText))
         }
-        onStateChanged(getState().copy(voiceRecognizedText = cleanText))
     }
 
     private fun handleSpeechStateChange(state: RecognitionState) {
-        if (state == RecognitionState.LISTENING) {
-            lastPartialText = ""
-            suppressDuplicateFinal = false
-            sessionAbandoned = false
-            resetInputBoxBookkeeping()
+        postToMain {
+            if (state == RecognitionState.LISTENING) {
+                lastPartialText = ""
+                suppressDuplicateFinal = false
+                sessionAbandoned = false
+                resetInputBoxBookkeeping()
+            }
+            if (finishing && state == RecognitionState.IDLE) return@postToMain
+            onStateChanged(getState().copy(voiceRecognitionState = state))
         }
-        if (finishing && state == RecognitionState.IDLE) return
-        onStateChanged(getState().copy(voiceRecognitionState = state))
     }
 
     private fun handleSpeechError(error: String, userVisible: Boolean) {
-        Log.e(TAG, "Speech error: $error")
-        val wasFinishing = finishing
-        finishing = false
-        mainHandler.removeCallbacks(finishTimeoutRunnable)
-        lastPartialText = ""
-        resetInputBoxBookkeeping()
-        if (!wasFinishing) {
-            suppressDuplicateFinal = true
-            if (::speechRecognitionManager.isInitialized) {
-                speechRecognitionManager.stopRecognition()
+        postToMain {
+            Log.e(TAG, "Speech error: $error")
+            val wasFinishing = finishing
+            finishing = false
+            mainHandler.removeCallbacks(finishTimeoutRunnable)
+            lastPartialText = ""
+            resetInputBoxBookkeeping()
+            if (!wasFinishing) {
+                suppressDuplicateFinal = true
+                if (::speechRecognitionManager.isInitialized) {
+                    speechRecognitionManager.stopRecognition()
+                }
             }
+            if (userVisible && error.isNotBlank()) {
+                errorToast?.cancel()
+                errorToast = Toast.makeText(context, error, Toast.LENGTH_LONG)
+                errorToast?.show()
+            }
+            onVoiceComplete()
         }
-        if (userVisible && error.isNotBlank()) {
-            errorToast?.cancel()
-            errorToast = Toast.makeText(context, error, Toast.LENGTH_LONG)
-            errorToast?.show()
-        }
-        onVoiceComplete()
     }
 
     private fun handleAmplitudeUpdate(amplitude: Float) {
-        val now = System.currentTimeMillis()
-        if (now - lastAmplitudeUpdate < 80) return
-        lastAmplitudeUpdate = now
-        smoothedAmplitude = smoothedAmplitude * 0.45f + amplitude * 0.55f
-        onAmplitudeChanged(smoothedAmplitude)
+        postToMain {
+            val now = System.currentTimeMillis()
+            if (now - lastAmplitudeUpdate < 80) return@postToMain
+            lastAmplitudeUpdate = now
+            smoothedAmplitude = smoothedAmplitude * 0.45f + amplitude * 0.55f
+            onAmplitudeChanged(smoothedAmplitude)
+        }
     }
 
     private fun handleSpectrumUpdate(spectrum: FloatArray) {
-        val smoothed = smoothedSpectrum
-        for (i in spectrum.indices) {
-            smoothed[i] = smoothed[i] * 0.5f + spectrum[i] * 0.5f
+        postToMain {
+            val smoothed = smoothedSpectrum
+            for (i in spectrum.indices) {
+                smoothed[i] = smoothed[i] * 0.5f + spectrum[i] * 0.5f
+            }
+            onSpectrumChanged(smoothed.copyOf())
         }
-        onSpectrumChanged(smoothed.copyOf())
     }
 }

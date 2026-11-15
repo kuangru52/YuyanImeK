@@ -76,6 +76,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val floatTranslationYLand = float("float_translation_y_land", 0f)
 
         val windowCornerRadiusDp = int("window_corner_radius_dp", 16)
+
+        val keyboardBlurEnable = bool("keyboard_blur_enable", false)
+        val keyboardBlurRadius = int("keyboard_blur_radius", 30)
+        val keyboardBlurAlpha = int("keyboard_blur_alpha", 60)
     }
 
     @Suppress("unused")
@@ -302,6 +306,21 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val abcNumberLine = bool("keyboard_abc_number_line_enable", false)
 
         val keyboardMnemonic = bool("keyboard_mnemonic_show_enable", false)
+
+        val voiceInputTriggerMode = list(
+            R.string.voice_input_trigger_mode_title,
+            "voice_input_trigger_mode",
+            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
+            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
+            listOf(
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE
+            ),
+            listOf(
+                R.string.voice_input_trigger_hold_to_talk,
+                R.string.voice_input_trigger_click_to_toggle
+            )
+        )
     }
 
     @Suppress("unused")
@@ -334,6 +353,32 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         ) { clipboardListening.getValue() && clipboardSuggestion.getValue() }
     }
 
+    inner class KeyboardBlur : ManagedPreferenceCategory(R.string.keyboard_blur_title, sharedPreferences) {
+        val categoryBlur = category(R.string.keyboard_blur_title)
+        val keyboardBlurEnable = switch(
+            R.string.keyboard_blur_enable_title,
+            "keyboard_blur_enable",
+            false,
+            R.string.keyboard_blur_enable_summary,
+        )
+        val keyboardBlurRadius = int(
+            R.string.keyboard_blur_radius_title,
+            "keyboard_blur_radius",
+            30,
+            5,
+            100,
+            "dp",
+        ) { keyboardBlurEnable.getValue() }
+        val keyboardBlurAlpha = int(
+            R.string.keyboard_blur_alpha_title,
+            "keyboard_blur_alpha",
+            60,
+            0,
+            100,
+            "%",
+        ) { keyboardBlurEnable.getValue() }
+    }
+
     private val providers = mutableListOf<ManagedPreferenceProvider>()
 
     fun <T : ManagedPreferenceProvider> registerProvider(
@@ -353,6 +398,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
     val input = Input().register()
     val clipboard = Clipboard().register()
     val keyboardSetting = KeyboardSetting().register()
+    val keyboardBlur = KeyboardBlur().register()
     val other = Other().register()
 
     private val onSharedPreferenceChangeListener =
@@ -380,11 +426,15 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             keyboardSetting.managedPreferences.forEach { (_, pref) ->
                 pref.putValueTo(this@edit)
             }
+            keyboardBlur.managedPreferences.forEach { (_, pref) ->
+                pref.putValueTo(this@edit)
+            }
             other.managedPreferences.forEach { (_, pref) ->
                 pref.putValueTo(this@edit)
             }
         }
     }
+
     companion object {
         private var instance: AppPrefs? = null
 

@@ -335,7 +335,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 isClickable = true
                 isEnabled = true
                 setOnClickListener {
-                    val isMainInput = KeyboardManager.instance.isInputKeyboard &&
+                    val currentContainer = KeyboardManager.instance.currentContainer
+                    val isMainInput = currentContainer is InputBaseContainer &&
                                      !InputModeSwitcher.isNumberSkb &&
                                      !InputModeSwitcher.isTextEditSkb
                     if (!isMainInput) {
@@ -470,11 +471,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
     private fun saveBarMenuOrderToDatabase(items: List<SkbFunItem>) {
         try {
-            val dao = DataBaseKT.instance.skbFunDao()
-            val listToSave = items.mapIndexed { index, item ->
-                com.yuyan.imemodule.database.entry.SkbFun(name = item.skbMenuMode.name, isKeep = 1, position = index)
-            }
-            dao.insertAll(listToSave)
+            com.yuyan.imemodule.manager.SkbMenuOrderManager.persistBarMenus(items)
         } catch (_: Exception) {}
     }
 
@@ -548,13 +545,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         if (DictDecoder.isCandidatesEmpty) {
             mRightArrowBtn.drawable.setLevel(0)
             showViewVisibility(mCandidatesMenuContainer)
-            val mFunItems: MutableList<SkbFunItem> = mutableListOf()
-            val barMenus = DataBaseKT.instance.skbFunDao().getALlBarMenu()
-            barMenus.forEach { item ->
-                val skbMenuMode = SkbMenuMode.decode(item.name)
-                menuSkbFunsPreset[skbMenuMode]?.let { mFunItems.add(it) }
-            }
-            mCandidatesMenuAdapter.items = mFunItems
+            mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
+            mCandidatesMenuAdapter.notifyChanged()
         } else {
             if (DictDecoder.candidateSize > DictDecoder.activeCandidateBar) mRVCandidates.layoutManager?.scrollToPosition(DictDecoder.activeCandidateBar)
             showViewVisibility(mCandidatesDataContainer)
@@ -567,6 +559,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             mRightArrowBtn.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
             mRightArrowBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
             mRightArrowBtn.background = null
+            mCandidatesAdapter.notifyChanged()
         }
         activeCandNo = 0
         mCandidatesAdapter.activeCandidates(activeCandNo)
@@ -579,13 +572,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
      */
     fun showEmoji() {
         showViewVisibility(mCandidatesMenuContainer)
-        val mFunItems: MutableList<SkbFunItem> = mutableListOf()
-        val barMenus = DataBaseKT.instance.skbFunDao().getALlBarMenu()
-        barMenus.forEach { item ->
-            val skbMenuMode = SkbMenuMode.decode(item.name)
-            menuSkbFunsPreset[skbMenuMode]?.let { mFunItems.add(it) }
-        }
-        mCandidatesMenuAdapter.items = mFunItems
+        mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
         activeCandNo = 0
         mCandidatesAdapter.activeCandidates(activeCandNo)
         mCandidatesAdapter.notifyChanged()
@@ -668,7 +655,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         if (::mCandidatesMenuAdapter.isInitialized) {
             mCandidatesMenuAdapter.activeTheme = activeTheme
         }
-        // 1. 工具栏背景全透明，与输入区按键共享同一张大壁纸/渐变背景！
+        // 1. 工具栏背景保持完全透明，与输入区按键及整个键盘大卡片一体化共享统一背景与不透明度！
         background = null
         if (::mCandidatesMenuContainer.isInitialized) mCandidatesMenuContainer.background = null
         if (::mCandidatesDataContainer.isInitialized) mCandidatesDataContainer.background = null
@@ -868,15 +855,17 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 } catch (_: Exception) {}
             }
         }
-        ivMenu?.apply {
-            setImageResource(R.drawable.ic_sdk_launcher_transparent)
-            background = null
-            clearLogoTint(this)
-        }
-        ivCandidateLogo?.apply {
-            setImageResource(R.drawable.ic_sdk_launcher_transparent)
-            background = null
-            clearLogoTint(this)
+        applyThemeLogo(ivMenu, activeTheme.accentKeyBackgroundColor)
+        applyThemeLogo(ivCandidateLogo, activeTheme.accentKeyBackgroundColor)
+    }
+
+    private fun applyThemeLogo(view: ImageView?, accentColor: Int) {
+        view ?: return
+        view.setImageResource(R.drawable.ic_sdk_launcher_transparent)
+        view.background = null
+        val drawable = view.drawable?.mutate()
+        if (drawable != null) {
+            androidx.core.graphics.drawable.DrawableCompat.setTint(drawable, accentColor)
         }
     }
 

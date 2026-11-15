@@ -178,6 +178,7 @@ abstract class DataBaseKT : RoomDatabase() {
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 1, position = 2))
                     }
                 }
+                com.yuyan.imemodule.manager.SkbMenuOrderManager.invalidate()
             }
         }
     }

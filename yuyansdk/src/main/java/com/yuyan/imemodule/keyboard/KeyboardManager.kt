@@ -35,6 +35,9 @@ class KeyboardManager {
     fun clearKeyboard() {
         keyboards.clear()
         currentContainer = null
+        if (::mKeyboardRootView.isInitialized) {
+            mKeyboardRootView.removeAllViews()
+        }
         if (::mInputView.isInitialized) mInputView.initView(mInputView.context)
     }
 
@@ -78,6 +81,14 @@ class KeyboardManager {
 
     fun switchKeyboard(keyboardName: KeyboardType) {
         if (!::mKeyboardRootView.isInitialized) return
+
+        // 动态二级键盘集装箱 (ClipBoard/SYMBOL/SETTINGS) 绝不复用陈旧缓存，确保每次初始化与数据加载 100% 完整
+        if (keyboardName == KeyboardType.ClipBoard ||
+            keyboardName == KeyboardType.SYMBOL ||
+            keyboardName == KeyboardType.SETTINGS) {
+            keyboards.remove(keyboardName)
+        }
+
         var container = keyboards[keyboardName]
         if (container == null) {
             val ctx = if (::mInputView.isInitialized) mInputView.context else Launcher.instance.context

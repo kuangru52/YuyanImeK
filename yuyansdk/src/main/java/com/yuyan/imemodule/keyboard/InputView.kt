@@ -106,6 +106,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     var hasSelectionAll = false
     // 记录删除内容
     private val textBeforeCursors = StringQueue(50)
+    private var imeGlassBlurWindow: com.yuyan.imemodule.service.ImeGlassBlurWindow? = null
 
     init {
         initNavbarBackground(service)
@@ -132,6 +133,62 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             )
         }
         initView(context)
+        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+        appPrefs.internal.keyboardBlurEnable.registerOnChangeListener { _, _ ->
+            post {
+                updateTheme()
+                applyTopWindowCornerRadius()
+                updateBlurWindow()
+            }
+        }
+        appPrefs.internal.keyboardBlurRadius.registerOnChangeListener { _, _ ->
+            post {
+                updateBlurWindow()
+            }
+        }
+        appPrefs.internal.keyboardBlurAlpha.registerOnChangeListener { _, _ ->
+            post {
+                updateTheme()
+                applyTopWindowCornerRadius()
+                updateBlurWindow()
+            }
+        }
+        appPrefs.internal.windowCornerRadiusDp.registerOnChangeListener { _, _ ->
+            post {
+                applyTopWindowCornerRadius()
+                updateBlurWindow()
+            }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateBlurWindow()
+    }
+
+    override fun onDetachedFromWindow() {
+        dismissBlurWindow()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (changed || imeGlassBlurWindow != null) {
+            updateBlurWindow()
+        }
+    }
+
+    fun updateBlurWindow() {
+        if (!isAttachedToWindow) return
+        val token = windowToken ?: return
+        mLlMainKeyboardCard.post {
+            val totalHeight = mLlMainKeyboardCard.height + mLlKeyboardBottomHolder.height
+            imeGlassBlurWindow?.updateBlurWindow(mLlMainKeyboardCard, totalHeight, token)
+        }
+    }
+
+    fun dismissBlurWindow() {
+        imeGlassBlurWindow?.dismiss()
     }
 
     fun showComposingTag(text: String) {
@@ -289,7 +346,14 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
         val radiusPx = dp(radiusDp).toFloat()
         val baseColor = activeTheme.keyboardColor
-        val alphaChannel = activeTheme.keyboardAlpha
+        val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue()
+
+        val alphaChannel = if (isBlurEnabled) {
+            val blurAlpha = appPrefs.internal.keyboardBlurAlpha.getValue()
+            ((blurAlpha / 100f) * 255).toInt().coerceIn(0, 255)
+        } else {
+            activeTheme.keyboardAlpha
+        }
         val adjustedColor = (baseColor and 0x00FFFFFF) or (alphaChannel shl 24)
 
         val isFloat = env.keyboardModeFloat
@@ -321,12 +385,23 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         mLlMainKeyboardCard.invalidate()
 
+        // 保证内部子容器保持透明，统一复用 mLlMainKeyboardCard 主卡片的背景与不透明度，实现工具栏与输入区一体化同频变化！
+        val mLlForegroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
+        mLlForegroundContent?.background = null
+        mSkbCandidatesBarView.background = null
+
         if (isFloat) {
             mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
         } else {
-            mLlKeyboardBottomHolder.setBackgroundColor(activeTheme.keyboardColor)
+            if (isBlurEnabled) {
+                val holderColor = (activeTheme.keyboardColor and 0x00FFFFFF) or (alphaChannel shl 24)
+                mLlKeyboardBottomHolder.setBackgroundColor(holderColor)
+            } else {
+                mLlKeyboardBottomHolder.setBackgroundColor(activeTheme.keyboardColor)
+            }
         }
         mSkbRoot.background = null
+        updateBlurWindow()
     }
 
     private var initialTouchX = 0f
@@ -420,6 +495,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 (container.getChildAt(i) as? TextKeyboard)?.setTheme(activeTheme)
             }
         }
+        applyTopWindowCornerRadius()
     }
 
     fun updateOneHandButtonsTheme() {

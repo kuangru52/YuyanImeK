@@ -51,7 +51,12 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         val count = EnvironmentSingleton.instance.skbWidth/dp(100)
         val layoutManager = CustomGridLayoutManager(context, count)
         mRVMenuLayout!!.setLayoutManager(layoutManager)
-        val layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        val layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            topToTop = LayoutParams.PARENT_ID
+            bottomToBottom = LayoutParams.PARENT_ID
+            startToStart = LayoutParams.PARENT_ID
+            endToEnd = LayoutParams.PARENT_ID
+        }
         mRVMenuLayout!!.layoutParams = layoutParams
         this.addView(mRVMenuLayout)
     }
@@ -147,11 +152,10 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     itemTouchHelper.startDrag(holder)
                 }
                 override fun onOptionClick(parent: RecyclerView.Adapter<*>?, v: SkbFunItem, position: Int) {
-                    val barMenu = DataBaseKT.instance.skbFunDao().getBarMenu(v.skbMenuMode.name)
-                    if(barMenu == null){
-                        DataBaseKT.instance.skbFunDao().insert(SkbFun(name = v.skbMenuMode.name, isKeep = 1))
+                    if (com.yuyan.imemodule.manager.SkbMenuOrderManager.isInBarMenu(v.skbMenuMode)) {
+                        com.yuyan.imemodule.manager.SkbMenuOrderManager.removeBarMenu(v.skbMenuMode)
                     } else {
-                        DataBaseKT.instance.skbFunDao().delete(SkbFun(name = v.skbMenuMode.name, isKeep = 1))
+                        com.yuyan.imemodule.manager.SkbMenuOrderManager.addBarMenu(v.skbMenuMode)
                     }
                     inputView.updateCandidateBar()
                     adapter?.notifyItemChanged(position)
@@ -169,7 +173,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
      */
     fun showSkbSelelctModeView() {
         isSelectModeView = true
-        val funItems: MutableList<SkbFunItem> = LinkedList()
+        funItems.clear()
         funItems.add(
             SkbFunItem(
                 mContext.getString(R.string.keyboard_name_t9),
@@ -243,16 +247,21 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         }
         mRVMenuLayout!!.layoutManager = layoutManager
 
-        val adapter = MenuAdapter(context, funItems)
-        adapter.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
+        adapter = MenuAdapter(context, funItems)
+        adapter?.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
             onKeyboardMenuClick(funItems[position])
         }
         mRVMenuLayout!!.setAdapter(adapter)
     }
 
     private fun onKeyboardMenuClick(data: SkbFunItem) {
+        if (inputView.imeService.isSpaceVoiceActive) {
+            inputView.imeService.stopSpaceVoiceRecognition()
+        }
         if (data.skbMenuMode == SkbMenuMode.VoiceInput) {
             InputModeSwitcher.switchModeForSetting(Pair(InputModeSwitcher.MASK_SKB_LAYOUT_VOICE, CustomConstant.SCHEMA_ZH_T9))
+            KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.VOICE)
+            KeyboardManager.instance.switchKeyboard()
             inputView.resetToIdleState()
             return
         }
@@ -268,6 +277,8 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
             else -> Pair(InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN, CustomConstant.SCHEMA_ZH_T9)
         }
         InputModeSwitcher.switchModeForSetting(value)
+        KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.T9)
+        KeyboardManager.instance.switchKeyboard()
         inputView.resetToIdleState()
     }
 }

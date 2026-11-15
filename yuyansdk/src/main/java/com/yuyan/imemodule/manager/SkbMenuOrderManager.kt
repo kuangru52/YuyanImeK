@@ -19,12 +19,18 @@ object SkbMenuOrderManager {
     @Volatile
     private var barMenuCache: MutableList<SkbFunItem>? = null
 
-    fun barMenus(): MutableList<SkbFunItem> = barMenuCache ?: loadBarMenus().also { barMenuCache = it }
+    fun barMenus(): MutableList<SkbFunItem> =
+        barMenuCache?.toMutableList() ?: loadBarMenus().also { barMenuCache = it.toMutableList() }.toMutableList()
 
     private fun loadBarMenus(): MutableList<SkbFunItem> {
         val items = mutableListOf<SkbFunItem>()
-        DataBaseKT.instance.skbFunDao().getALlBarMenu().forEach { bean ->
-            menuSkbFunsPreset[SkbMenuMode.decode(bean.name)]?.let(items::add)
+        runCatching {
+            DataBaseKT.instance.skbFunDao().getALlBarMenu().forEach { bean ->
+                val mode = runCatching { SkbMenuMode.decode(bean.name) }.getOrNull()
+                if (mode != null) {
+                    menuSkbFunsPreset[mode]?.let(items::add)
+                }
+            }
         }
         return items
     }
@@ -33,27 +39,22 @@ object SkbMenuOrderManager {
         barMenuCache = null
     }
 
-    fun isInBarMenu(skbMenuMode: SkbMenuMode): Boolean = barMenus().any { it.skbMenuMode == skbMenuMode }
+    fun isInBarMenu(skbMenuMode: SkbMenuMode): Boolean =
+        barMenus().any { it.skbMenuMode == skbMenuMode }
 
     fun addBarMenu(skbMenuMode: SkbMenuMode): Boolean {
         val item = menuSkbFunsPreset[skbMenuMode] ?: return false
-        val menus = barMenus()
-        if (menus.any { it.skbMenuMode == skbMenuMode }) return false
-        menus.add(item)
-        writeBarOrder(menus.map { it.skbMenuMode })
+        val current = barMenuCache ?: loadBarMenus().also { barMenuCache = it.toMutableList() }
+        if (current.any { it.skbMenuMode == skbMenuMode }) return false
+        current.add(item)
+        writeBarOrder(current.map { it.skbMenuMode })
         return true
     }
 
     fun removeBarMenu(skbMenuMode: SkbMenuMode): Boolean {
-        val menus = barMenus()
-        if (!menus.removeAll { it.skbMenuMode == skbMenuMode }) return false
-        val order = menus.map { it.skbMenuMode }
-        write { dao ->
-            dao.deleteBarMenu(skbMenuMode.name)
-            order.forEachIndexed { index, mode ->
-                dao.insert(SkbFun(name = mode.name, isKeep = BAR_MENU, position = index))
-            }
-        }
+        val current = barMenuCache ?: loadBarMenus().also { barMenuCache = it.toMutableList() }
+        if (!current.removeAll { it.skbMenuMode == skbMenuMode }) return false
+        writeBarOrder(current.map { it.skbMenuMode })
         return true
     }
 
@@ -66,6 +67,7 @@ object SkbMenuOrderManager {
 
     private fun writeBarOrder(order: List<SkbMenuMode>) {
         write { dao ->
+            dao.deleteAllBarMenu()
             order.forEachIndexed { index, mode ->
                 dao.insert(SkbFun(name = mode.name, isKeep = BAR_MENU, position = index))
             }

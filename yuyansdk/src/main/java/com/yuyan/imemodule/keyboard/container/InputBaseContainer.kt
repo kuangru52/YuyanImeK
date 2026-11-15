@@ -71,7 +71,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                         justifyContent = com.google.android.flexbox.JustifyContent.SPACE_AROUND
                     }
                     layoutManager = manager
-                    setBackgroundColor(ThemeManager.activeTheme.keyboardColor)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 }
 
                 val isT9OrLx17 = InputModeSwitcher.isChineseT9 || InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17

@@ -19,6 +19,7 @@ import com.yuyan.imemodule.keyboard.container.SymbolContainer
 import com.yuyan.imemodule.service.InputDispatcher
 
 fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
+    inputView.imeService.stopSpaceVoiceRecognition(abandon = true)
     when (skbMenuMode) {
         SkbMenuMode.Emojicon, SkbMenuMode.Emoticon -> {
             val symbolType = if(skbMenuMode == SkbMenuMode.Emoticon) SymbolMode.Emoticon else SymbolMode.Emojicon
@@ -35,14 +36,16 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
         SkbMenuMode.SwitchKeyboard -> {
             val currentContainer = KeyboardManager.instance.currentContainer as? SettingsContainer
             if (currentContainer != null && currentContainer.isSelectModeView) {
-                KeyboardManager.instance.switchKeyboard()
+                KeyboardManager.instance.switchKeyboardToMain()
             } else {
+                KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.SETTINGS)
                 KeyboardManager.instance.switchKeyboard(KeyboardManager.KeyboardType.SETTINGS)
                 (KeyboardManager.instance.currentContainer as? SettingsContainer)?.showSkbSelelctModeView()
             }
         }
         SkbMenuMode.VoiceInput -> {
             InputModeSwitcher.switchModeForSetting(Pair(InputModeSwitcher.MASK_SKB_LAYOUT_VOICE, CustomConstant.SCHEMA_ZH_T9))
+            KeyboardManager.instance.switchKeyboard()
             inputView.resetToIdleState()
         }
         SkbMenuMode.KeyboardHeight -> {
@@ -139,8 +142,11 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             inputView.updateCandidateBar()
         }
         SkbMenuMode.Custom -> {
+            KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.SETTINGS)
             KeyboardManager.instance.switchKeyboard(KeyboardManager.KeyboardType.SETTINGS)
-            (KeyboardManager.instance.currentContainer as? SettingsContainer)?.enableDragItem(true)
+            val settingsContainer = KeyboardManager.instance.currentContainer as? SettingsContainer
+            settingsContainer?.showSettingsView()
+            settingsContainer?.enableDragItem(true)
         }
         SkbMenuMode.CloseSKB -> {
             inputView.requestHideSelf()

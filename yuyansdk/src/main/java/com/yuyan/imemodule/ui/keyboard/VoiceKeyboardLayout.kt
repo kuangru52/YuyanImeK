@@ -74,6 +74,7 @@ fun VoiceKeyboardLayout(
     leftActive: Boolean = false,
     rightActive: Boolean = false,
     recognitionState: RecognitionState = RecognitionState.IDLE,
+    triggerMode: com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode = com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
     recognizedText: String = "",
     amplitude: Float = 0f,
     spectrum: FloatArray = FloatArray(16),
@@ -85,8 +86,6 @@ fun VoiceKeyboardLayout(
     onStopVoice: () -> Unit = {},
     onCursorMove: (Int) -> Unit = {}
 ) {
-    val boxBgColor = if (isDarkTheme) Color(0xFF252836) else Color(0xFFE2E8F0)
-
     val normalAccentBgColor = if (accentKeyBackgroundColor != Color.Unspecified) accentKeyBackgroundColor else Color(0xFF6366F1)
     val activePressedBgColor = if (keyPressHighlightColor != Color.Unspecified && keyPressHighlightColor != Color.Transparent) {
         keyPressHighlightColor
@@ -127,7 +126,7 @@ fun VoiceKeyboardLayout(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(keyboardBackgroundColor)
+            .background(Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -146,7 +145,7 @@ fun VoiceKeyboardLayout(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(32.dp))
-                    .background(boxBgColor)
+                    .background(keyBackgroundColor)
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { accumulativeDrag = 0f },
@@ -233,7 +232,7 @@ fun VoiceKeyboardLayout(
             }
         }
 
-        // 第二行（下）：下矩形框（2号框：按住说话按键） + 右下角 Send 消息发送键
+        // 第二行（下）：下矩形框（2号框：按住说话/点击说话按键） + 右下角 Send 消息发送键
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -241,30 +240,45 @@ fun VoiceKeyboardLayout(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 下矩形框（2号框）：核心语音长按按键
+            // 下矩形框（2号框）：核心语音交互按键
+            val isClickToggle = triggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE
             val voiceBtnBg = if (isRecordingActive) activePressedBgColor else normalAccentBgColor
+            val voiceBtnText = if (isRecordingActive) {
+                if (isClickToggle) "点击结束" else "松开结束"
+            } else {
+                if (isClickToggle) "点 击 说 话" else "按 住 说 话"
+            }
+
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(32.dp))
                     .background(voiceBtnBg)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            isVoicePressed = true
-                            do {
-                                val event = awaitPointerEvent()
-                                val up = event.changes.all { !it.pressed }
-                                if (up) break
-                            } while (true)
-                            isVoicePressed = false
+                    .then(
+                        if (isClickToggle) {
+                            Modifier.clickable {
+                                isVoicePressed = !isVoicePressed
+                            }
+                        } else {
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    isVoicePressed = true
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val up = event.changes.all { !it.pressed }
+                                        if (up) break
+                                    } while (true)
+                                    isVoicePressed = false
+                                }
+                            }
                         }
-                    },
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isRecordingActive) "松开结束" else "按 住 说 话",
+                    text = voiceBtnText,
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,

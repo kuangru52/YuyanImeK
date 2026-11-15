@@ -18,6 +18,7 @@ import com.yuyan.imemodule.adapter.FloatCandidatesBarAdapter
 import com.yuyan.imemodule.callback.CandidateViewListener
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.keyboard.KeyboardManager
+import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.manager.layout.CustomLinearLayoutManager
 import com.yuyan.imemodule.service.DictDecoder
@@ -223,9 +224,19 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
     fun updateTheme(textColor: Int) {
         initCandidateView()
         mComposingView.setTextColor(textColor)
+        val activeTheme = ThemeManager.activeTheme
+        val isBlurEnabled = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue()
+        val baseColor = activeTheme.keyboardColor
+        val backgroundColor = if (isBlurEnabled) {
+            val blurAlpha = AppPrefs.getInstance().internal.keyboardBlurAlpha.getValue()
+            val alpha255 = ((blurAlpha / 100f) * 255).toInt().coerceIn(0, 255)
+            (baseColor and 0x00FFFFFF) or (alpha255 shl 24)
+        } else {
+            baseColor
+        }
         val drawable = GradientDrawable()
         drawable.setShape(GradientDrawable.RECTANGLE)
-        drawable.setColor(ThemeManager.activeTheme.keyboardColor)
+        drawable.setColor(backgroundColor)
         val cornerRadiusInPx = 20f
         drawable.setCornerRadius(cornerRadiusInPx)
         background = drawable

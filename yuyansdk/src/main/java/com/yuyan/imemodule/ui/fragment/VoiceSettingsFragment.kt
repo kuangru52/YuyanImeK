@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceViewHolder
@@ -18,6 +19,7 @@ import com.yuyan.imemodule.speech.AsrSupport
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.utils.addSwitchPreference
+import splitties.resources.drawable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,12 +150,37 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
 
+            addCategory("语音交互模式") {
+                isIconSpaceReserved = false
+
+                val triggerModePref = com.yuyan.imemodule.utils.CardListPreference(requireContext()).apply {
+                    key = "voice_input_trigger_mode"
+                    setTitle("语音键盘触发方式")
+                    summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
+                        val v = (pref as ListPreference).value
+                        if (v == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name) {
+                            "点击说话，再点结束"
+                        } else {
+                            "按住说话，松开结束"
+                        }
+                    }
+                    entries = arrayOf("按住说话，松开结束", "点击说话，再点结束")
+                    entryValues = arrayOf(
+                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name,
+                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name
+                    )
+                    setDefaultValue(com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name)
+                    setIcon(requireContext().drawable(R.drawable.ic_menu_touch))
+                }
+                addPreference(triggerModePref)
+            }
+
             addCategory("使用说明与建议") {
                 isIconSpaceReserved = false
 
                 addPreference(
-                    "长按说话使用说明",
-                    "在语音键盘中长按【按住说话】按钮开始录音，说话完毕松开即可自动识别并上屏；顶部框支持左右滑动快速控制光标。",
+                    "语音键盘使用说明",
+                    "在语音键盘中支持【按住说话】和【点击说话】两种触发模式（可在上方设置切换）；开启录音后，说话完毕结束识别即可自动上屏；顶部框支持左右滑动快速控制光标。",
                     R.drawable.ic_menu_feedback
                 )
             }

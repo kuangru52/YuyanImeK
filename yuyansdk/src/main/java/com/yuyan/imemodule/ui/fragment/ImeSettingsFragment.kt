@@ -168,6 +168,12 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.drawable.ic_menu_keyboard_full,
                     R.id.action_settingsFragment_to_fullDisplayKeyboardFragment,
                 )
+                addDestinationPreference(
+                    R.string.keyboard_blur_title,
+                    "键盘背景高斯模糊与透明度设置",
+                    R.drawable.ic_menu_theme,
+                    R.id.action_settingsFragment_to_keyboardBlurFragment,
+                )
             }
 
             // 3. 方案与数据 (新设大分类)

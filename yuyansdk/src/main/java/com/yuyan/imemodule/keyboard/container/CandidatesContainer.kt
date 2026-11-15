@@ -121,7 +121,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
         mRVSymbolsView.setHasFixedSize(true)
         mRVSymbolsView.itemAnimator = null
         mRVLeftPrefix.layoutManager = LinearLayoutManager(getContext(), LinearLayoutManager.VERTICAL, false)
-        mRVLeftPrefix.setBackgroundColor(activeTheme.keyboardColor)
+        mRVLeftPrefix.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         val skbHeightMargins = (instance.skbHeight * 0.01).toInt()
 
         val softKeyboard = KeyboardLoaderUtil.instance.getSoftKeyboard(InputModeSwitcher.skbLayout)

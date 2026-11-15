@@ -125,7 +125,7 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
 
     fun updateTheme(theme: Theme) {
         val keyTextColor = ThemeManager.activeTheme.keyTextColor
-        setBackgroundColor(theme.barColor)
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
         mEtPhrases.background = GradientDrawable().apply {
             setColor(ThemeManager.activeTheme.keyBackgroundColor)
             shape = GradientDrawable.RECTANGLE

@@ -104,10 +104,12 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
     }
 
     override fun onCreateInputView(): View {
-        window?.window?.decorView?.let { decor ->
-            decor.setViewTreeLifecycleOwner(this)
-            decor.setViewTreeSavedStateRegistryOwner(this)
-            decor.setViewTreeViewModelStoreOwner(this)
+        window?.window?.let { win ->
+            win.setBackgroundDrawableResource(android.R.color.transparent)
+            win.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            win.decorView.setViewTreeLifecycleOwner(this)
+            win.decorView.setViewTreeSavedStateRegistryOwner(this)
+            win.decorView.setViewTreeViewModelStoreOwner(this)
         }
         if (!::inputView.isInitialized) inputView = InputView(baseContext, this)
         mInputView = inputView
@@ -166,6 +168,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         try {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            stopSpaceVoiceRecognition(abandon = true)
             if (::mInputView.isInitialized) {
                 KeyboardManager.instance.switchKeyboardToMain()
             }
@@ -280,11 +283,16 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         }
     }
 
-    fun stopSpaceVoiceRecognition() {
+    fun stopSpaceVoiceRecognition(abandon: Boolean = false) {
         if (isSpaceVoiceActive) {
             isSpaceVoiceActive = false
             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = true)
-            spaceVoiceRecognitionHandler.finishRecognition()
+            if (abandon) {
+                spaceVoiceRecognitionHandler.abandonSession()
+                spaceVoiceRecognitionHandler.stopRecognition()
+            } else {
+                spaceVoiceRecognitionHandler.finishRecognition()
+            }
             val inputViewInstance = mInputView as? InputView
             inputViewInstance?.hideComposingTag()
             DictDecoder.reset()
@@ -292,6 +300,9 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             inputViewInstance?.resetToIdleState()
             inputViewInstance?.updateCandidateBar()
             (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.T9TextContainer)?.updateSymbolListView()
+        } else if (abandon) {
+            spaceVoiceRecognitionHandler.abandonSession()
+            spaceVoiceRecognitionHandler.stopRecognition()
         }
     }
 
@@ -377,12 +388,18 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
     }
 
     override fun onWindowShown() {
-        if (::mInputView.isInitialized) mInputView.onWindowShown()
+        if (::mInputView.isInitialized) {
+            mInputView.onWindowShown()
+            (mInputView as? com.yuyan.imemodule.keyboard.InputView)?.updateBlurWindow()
+        }
         super.onWindowShown()
     }
 
     override fun onWindowHidden() {
-        if (::mInputView.isInitialized) mInputView.onWindowHidden()
+        if (::mInputView.isInitialized) {
+            mInputView.onWindowHidden()
+            (mInputView as? com.yuyan.imemodule.keyboard.InputView)?.dismissBlurWindow()
+        }
         super.onWindowHidden()
     }
 

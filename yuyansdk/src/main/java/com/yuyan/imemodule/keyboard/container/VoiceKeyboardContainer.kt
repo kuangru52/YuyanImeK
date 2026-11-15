@@ -78,6 +78,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                     accentKeyBackgroundColor = androidx.compose.ui.graphics.Color(theme.accentKeyBackgroundColor),
                     keyPressHighlightColor = androidx.compose.ui.graphics.Color(theme.keyPressHighlightColor),
                     isDarkTheme = theme.isDark,
+                    triggerMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.voiceInputTriggerMode.getValue(),
                     bottomActive = isVoiceActive || voiceState == RecognitionState.LISTENING || voiceState == RecognitionState.PROCESSING,
                     recognitionState = voiceState,
                     amplitude = voiceAmplitude,

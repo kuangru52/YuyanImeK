@@ -69,6 +69,11 @@
     <string name="version">版本</string>
     <string name="clipboard">剪切板</string>
     <string name="full_display_keyboard">全面屏键盘优化</string>
+    <string name="keyboard_blur_title">键盘模糊</string>
+    <string name="keyboard_blur_enable_title">开启键盘高斯模糊</string>
+    <string name="keyboard_blur_enable_summary">使键盘背景呈现实时高斯模糊效果 (需 Android 12+)</string>
+    <string name="keyboard_blur_radius_title">模糊半径</string>
+    <string name="keyboard_blur_alpha_title">背景不透明度</string>
     <string name="keyboard_full_display_advanced_tip">多功能键盘</string>
     <string name="keyboard_full_display_normal_tip">普通键盘</string>
     <string name="keyboard_full_display_key_left">左侧功能键</string>
@@ -220,4 +225,8 @@
     <string name="import_font_title">导入字体</string>
     <string name="function_key_english_title">功能按键英文显示</string>
     <string name="function_key_english_summary">将符号、发送、重输、返回、分词等按键替换为英文，匹配英文字体</string>
+
+    <string name="voice_input_trigger_mode_title">语音键盘触发方式</string>
+    <string name="voice_input_trigger_hold_to_talk">按住说话，松开结束</string>
+    <string name="voice_input_trigger_click_to_toggle">点击说话，再点结束</string>
 </resources>

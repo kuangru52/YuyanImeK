@@ -274,7 +274,13 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         rootRelativeLayout.addView(rootLayout)
         rootRelativeLayout.addView(ivSymbolLock)
 
-        addView(rootRelativeLayout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val containerLp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            topToTop = LayoutParams.PARENT_ID
+            bottomToBottom = LayoutParams.PARENT_ID
+            startToStart = LayoutParams.PARENT_ID
+            endToEnd = LayoutParams.PARENT_ID
+        }
+        addView(rootRelativeLayout, containerLp)
     }
 
     private fun onItemClickOperate(value: String) {

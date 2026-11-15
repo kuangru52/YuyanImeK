@@ -44,6 +44,7 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             val diffResult = DiffUtil.calculateDiff(MyDiffCallback(field, value))
             field = value
             diffResult.dispatchUpdatesTo(this)
+            notifyDataSetChanged()
         }
     fun swapItems(fromPosition: Int, toPosition: Int) {
         if (fromPosition in items.indices && toPosition in items.indices) {
@@ -147,9 +148,15 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
     class MyDiffCallback(private val oldList: List<SkbFunItem>, private val newList: List<SkbFunItem>) : DiffUtil.Callback() {
         override fun getOldListSize(): Int = oldList.size
         override fun getNewListSize(): Int = newList.size
-        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean = true
+        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            val oldItem = oldList.getOrNull(oldItemPosition)
+            val newItem = newList.getOrNull(newItemPosition)
+            return oldItem?.skbMenuMode == newItem?.skbMenuMode
+        }
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-            return oldList[oldItemPosition].funName == newList[newItemPosition].funName
+            val oldItem = oldList.getOrNull(oldItemPosition)
+            val newItem = newList.getOrNull(newItemPosition)
+            return oldItem?.funName == newItem?.funName && oldItem?.skbMenuMode == newItem?.skbMenuMode
         }
     }
 
