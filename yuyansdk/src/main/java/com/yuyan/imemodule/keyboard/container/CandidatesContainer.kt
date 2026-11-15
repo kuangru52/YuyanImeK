@@ -87,6 +87,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
         if (mDeleteHandler == null) {
             mDeleteHandler = Handler(Looper.getMainLooper())
         }
@@ -117,6 +118,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
     }
 
     private fun initView(context: Context) {
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
         mRVSymbolsView = SwipeRecyclerView(context)
         mRVSymbolsView.setHasFixedSize(true)
         mRVSymbolsView.itemAnimator = null
@@ -237,15 +239,24 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
                 mCandidatesAdapter.notifyDataSetChanged()
             }
 //            if(DecodingInfo.candidateSize > DecodingInfo.activeCandidate) mRVSymbolsView.scrollToPosition(DecodingInfo.activeCandidate)
+            val isStroke = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-            val showPrefix = (InputModeSwitcher.isChineseT9 ||
+            val showPrefix = !isStroke && (InputModeSwitcher.isChineseT9 ||
                 (isLx17 && prefixMode != Lx17PrefixMode.None))
             if (showPrefix) {
                 mRVLeftPrefix.visibility = VISIBLE
+                (mRVSymbolsView.layoutParams as? LayoutParams)?.apply {
+                    startToEnd = mRVLeftPrefix.id
+                    leftToLeft = LayoutParams.UNSET
+                }
                 updatePrefixsView()
             } else {
                 mRVLeftPrefix.visibility = GONE
+                (mRVSymbolsView.layoutParams as? LayoutParams)?.apply {
+                    leftOfParent(0)
+                    startToEnd = LayoutParams.UNSET
+                }
             }
         }
     }

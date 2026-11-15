@@ -44,13 +44,10 @@ object DictDecoder {
         get() = candidatesLiveData.value.isNullOrEmpty()
 
     val candidateSize: Int
-        // 候选词列表是否为空
-        get() = if(isCandidatesEmpty) 0 else candidatesLiveData.value!!.size
-
+        get() = candidatesLiveData.value?.size ?: 0
 
     val candidates: List<CandidateListItem>
-        // 候选词列表是否为空
-        get() = candidatesLiveData.value?:emptyList()
+        get() = candidatesLiveData.value.orEmpty()
 
 
     // 增加拼写字符，重置候选词状态
@@ -108,9 +105,7 @@ object DictDecoder {
         if (!InputDispatcher.isFinish || wasAssociate) { // Rime和联想
             val currentList = candidatesLiveData.value ?: emptyList()
             val chosenItem = currentList.getOrNull(candId)
-            val isEnglishWord = chosenItem != null && chosenItem.comment == "🔤"
-
-            if (isEnglishWord && chosenItem != null) {
+            if (chosenItem?.comment == "🔤") {
                 candidate = chosenItem.text
                 InputDispatcher.reset()
                 updateCandidatesValue(emptyList())

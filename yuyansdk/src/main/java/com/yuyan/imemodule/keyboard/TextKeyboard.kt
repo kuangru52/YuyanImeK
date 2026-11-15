@@ -57,6 +57,19 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private var keyboardSymbol = false
     private var keyboardMnemonic = false
     protected var mDirtyRect = Rect()
+    private var candidateOverlayLeft = -1f
+    private var candidateOverlayBottom = -1f
+
+    fun setCandidateOverlayBounds(left: Float, bottom: Float) {
+        if (candidateOverlayLeft != left || candidateOverlayBottom != bottom) {
+            candidateOverlayLeft = left
+            candidateOverlayBottom = bottom
+            mBuffer = null
+            mKeyboardChanged = true
+            invalidateView()
+            invalidate()
+        }
+    }
 
     private val symbolChangeListener = com.yuyan.imemodule.view.preference.ManagedPreference.OnChangeListener<Boolean> { _, value ->
         keyboardSymbol = value
@@ -100,7 +113,29 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         isKeyShadow = prefs.keyShadow.getValue()
     }
 
+    private var lastTouchY: Int = -1
+
     override fun getKeyIndices(x: Int, y: Int): SoftKey? {
+        lastTouchY = y
+        val key = super.getKeyIndices(x, y)
+        if (key != null && key.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) {
+            val midY = (key.mTop + key.mBottom) / 2
+            return if (y < midY) {
+                SoftKey(code = InputModeSwitcher.USER_KEYCODE_NUMBER, label = "123").apply {
+                    mLeft = key.mLeft
+                    mRight = key.mRight
+                    mTop = key.mTop
+                    mBottom = midY
+                }
+            } else {
+                SoftKey(code = InputModeSwitcher.USER_KEYCODE_SYMBOL, label = "符号").apply {
+                    mLeft = key.mLeft
+                    mRight = key.mRight
+                    mTop = midY
+                    mBottom = key.mBottom
+                }
+            }
+        }
         if ((InputModeSwitcher.isTextEditSkb) && (x < width * 0.52f)) {
             val centerX = width * 0.27f
             val centerY = height * 0.39f
@@ -230,6 +265,13 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val keyYMargin = mSoftKeyboard!!.keyYMargin
             for (softKeys in mSoftKeyboard!!.mKeyRows) {
                 for (softKey in softKeys) {
+                    val isCovered = candidateOverlayLeft >= 0f &&
+                            candidateOverlayBottom >= 0f &&
+                            softKey.mRight > candidateOverlayLeft &&
+                            softKey.mTop < candidateOverlayBottom
+                    if (isCovered) {
+                        continue
+                    }
                     canvas?.let {
                         if (InputModeSwitcher.isTextEditSkb) {
                             drawTextEditKey(it, softKey, keyXMargin, keyYMargin.toInt())
@@ -314,6 +356,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     }
 
     private fun isAlphaInputKey(softKey: SoftKey): Boolean {
+        if (softKey.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) return false
         return !isNumberKey(softKey) && !isEnterKey(softKey) && !isSpaceKey(softKey) && !isDeleteKey(softKey) &&
                !isSymbolKey(softKey) && !isSideSymbolKey(softKey) &&
                !isClearKey(softKey) && !isReturnKey(softKey) && !isAtKey(softKey) && !isShiftKey(softKey) && !isDotKey(softKey)
@@ -328,7 +371,105 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         return Color.argb(a, r, g, b)
     }
 
+    private fun drawSplitNumSymKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int) {
+        val left = softKey.mLeft + keyXMargin
+        val top = softKey.mTop + keyYMargin
+        val right = softKey.mRight - keyXMargin
+        val bottom = softKey.mBottom - keyYMargin
+        val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
+
+        val topBg = mActiveTheme.numberKeyBackgroundColor
+        val topTextColor = mActiveTheme.numberKeyTextColor
+        val bottomBg = mActiveTheme.symbolKeyBackgroundColor
+        val bottomTextColor = mActiveTheme.symbolKeyTextColor
+
+        val effectiveBottom = if (isKeyBorder && isKeyShadow) bottom - shadowDepth else bottom
+        val midY = (top + effectiveBottom) / 2f
+        val r = keyRadius.toFloat()
+
+        val keyMidTouchY = (softKey.mTop + softKey.mBottom) / 2
+        val isTopPressed = softKey.pressed && (lastTouchY < 0 || lastTouchY <= keyMidTouchY)
+        val isBottomPressed = softKey.pressed && (lastTouchY > keyMidTouchY)
+
+        val activeTopBg = if (isTopPressed) mActiveTheme.numberKeyPressColor else topBg
+        val activeBottomBg = if (isBottomPressed) mActiveTheme.symbolKeyPressColor else bottomBg
+
+        // 1. 绘制底层 3D 阴影底座
+        if (isKeyBorder && isKeyShadow) {
+            val topShadowColor = darkenColor(topBg)
+            val bottomShadowColor = darkenColor(bottomBg)
+
+            val topShadowCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(topShadowColor)
+                setBounds(left, top + shadowDepth, right, midY.toInt() + shadowDepth)
+            }
+            topShadowCap.draw(canvas)
+
+            val bottomShadowCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                setColor(bottomShadowColor)
+                setBounds(left, midY.toInt() + shadowDepth, right, bottom)
+            }
+            bottomShadowCap.draw(canvas)
+        }
+
+        // 2. 绘制上半部分按键帽 (上: 123 数字键主题色)
+        if (isKeyBorder) {
+            val topCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(activeTopBg)
+                setBounds(left, top, right, midY.toInt())
+            }
+            topCap.draw(canvas)
+
+            // 3. 绘制下半部分按键帽 (下: Sym 符号键主题色)
+            val bottomCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                setColor(activeBottomBg)
+                setBounds(left, midY.toInt(), right, effectiveBottom)
+            }
+            bottomCap.draw(canvas)
+        }
+
+        // 4. 绘制中间精细分割线
+        mPaint.color = if (mActiveTheme.isDark) 0x30FFFFFF.toInt() else 0x25000000.toInt()
+        mPaint.strokeWidth = dp(1f)
+        canvas.drawLine(left + dp(2f), midY, right - dp(2f), midY, mPaint)
+
+        // 5. 绘制上半部分文字 (123)
+        mPaint.color = topTextColor
+        applyFontWeightToPaint(mPaint, keyboardFontWeight)
+        mPaint.textSize = (mNormalKeyTextSizeSmall * 0.95f)
+
+        val topText = "123"
+        val fontMetrics = mPaint.fontMetrics
+        val textHeightHalf = (fontMetrics.bottom - fontMetrics.top) / 2f - fontMetrics.bottom
+
+        val topCenterY = (top + midY) / 2f
+        val topTextX = left + (right - left - mPaint.measureText(topText)) / 2f
+        val topTextY = topCenterY + textHeightHalf
+        canvas.drawText(topText, topTextX, topTextY, mPaint)
+
+        // 6. 绘制下半部分文字 (Sym / 符号)
+        mPaint.color = bottomTextColor
+        val bottomText = com.yuyan.imemodule.entity.keyboard.convertFunctionKeyToEnglish("符号")
+
+        val bottomCenterY = (midY + effectiveBottom) / 2f
+        val bottomTextX = left + (right - left - mPaint.measureText(bottomText)) / 2f
+        val bottomTextY = bottomCenterY + textHeightHalf
+        canvas.drawText(bottomText, bottomTextX, bottomTextY, mPaint)
+    }
+
     private fun drawSoftKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int) {
+        if (softKey.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) {
+            drawSplitNumSymKey(canvas, softKey, keyXMargin, keyYMargin)
+            return
+        }
         val left = softKey.mLeft + keyXMargin
         val top = softKey.mTop + keyYMargin
         val right = softKey.mRight - keyXMargin
@@ -709,7 +850,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     }
 
     private fun getSelectedRegionKeys(selected: SoftKey): List<SoftKey> {
-        if (isShiftKey(selected) || isDeleteKey(selected) || isClearKey(selected) ||
+        if (selected.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM ||
+            isShiftKey(selected) || isDeleteKey(selected) || isClearKey(selected) ||
             isReturnKey(selected) || isAtKey(selected) || isDotKey(selected) ||
             isSpaceKey(selected) || isEnterKey(selected) || isSymbolKey(selected) || isNumberKey(selected)) {
             return listOf(selected)

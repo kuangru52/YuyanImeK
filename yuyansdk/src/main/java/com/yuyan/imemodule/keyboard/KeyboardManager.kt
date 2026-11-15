@@ -18,7 +18,7 @@ import com.yuyan.imemodule.prefs.AppPrefs
  */
 class KeyboardManager {
     enum class KeyboardType {
-        T9, QWERTY, LX17, QWERTYABC, NUMBER, SYMBOL, SETTINGS, CANDIDATES, ClipBoard, TEXTEDIT, VOICE
+        T9, QWERTY, LX17, QWERTYABC, NUMBER, SYMBOL, SETTINGS, CANDIDATES, ClipBoard, TEXTEDIT, VOICE, STROKE
     }
     private lateinit var mInputView: InputView
     private lateinit var mKeyboardRootView: InputViewParent
@@ -67,12 +67,13 @@ class KeyboardManager {
 
     fun switchKeyboard(layout: Int = InputModeSwitcher.skbLayout) {
         val keyboardName = when (layout) {
-            0x1000 -> KeyboardType.QWERTY
-            0x4000 -> KeyboardType.QWERTYABC
-            0x5000 -> KeyboardType.NUMBER
-            0x6000 -> KeyboardType.LX17
-            0x8000 -> KeyboardType.TEXTEDIT
-            0x9000 -> KeyboardType.VOICE
+            InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN -> KeyboardType.QWERTY
+            InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC -> KeyboardType.QWERTYABC
+            InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER -> KeyboardType.NUMBER
+            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> KeyboardType.LX17
+            InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> KeyboardType.STROKE
+            InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT -> KeyboardType.TEXTEDIT
+            InputModeSwitcher.MASK_SKB_LAYOUT_VOICE -> KeyboardType.VOICE
             else -> KeyboardType.T9
         }
         switchKeyboard(keyboardName)
@@ -100,10 +101,11 @@ class KeyboardManager {
                 KeyboardType.SYMBOL -> SymbolContainer(ctx, mInputView)
                 KeyboardType.QWERTYABC -> QwertyContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC)
                 KeyboardType.LX17 -> T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
+                KeyboardType.STROKE -> T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_STROKE)
                 KeyboardType.ClipBoard -> ClipBoardContainer(ctx, mInputView)
                 KeyboardType.TEXTEDIT -> QwertyContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT)
                 KeyboardType.VOICE -> com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer(ctx, mInputView)
-                else ->  T9TextContainer(ctx, mInputView, AppPrefs.getInstance().internal.inputDefaultMode.getValue() and InputModeSwitcher.MASK_SKB_LAYOUT)
+                else ->  T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN)
             }
             container.updateSkbLayout()
             keyboards[keyboardName] = container
@@ -120,14 +122,9 @@ class KeyboardManager {
         get() = currentContainer is InputBaseContainer || currentContainer is com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
 
     companion object {
-        private var mInstance: KeyboardManager? = null
         @JvmStatic
-        val instance: KeyboardManager
-            get() {
-                if (null == mInstance) {
-                    mInstance = KeyboardManager()
-                }
-                return mInstance!!
-            }
+        val instance: KeyboardManager by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {
+            KeyboardManager()
+        }
     }
 }

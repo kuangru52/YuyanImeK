@@ -541,10 +541,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
      * 发送字符串给编辑框
      */
     fun commitText(text: String, newCursorPosition: Int) {
-        val ic = currentInputConnection ?: run {
-            SystemClock.sleep(10)
-            currentInputConnection
-        } ?: return
+        val ic = currentInputConnection ?: return
         ic.commitText(StringUtils.converted2FlowerTypeface(text), newCursorPosition)
     }
 

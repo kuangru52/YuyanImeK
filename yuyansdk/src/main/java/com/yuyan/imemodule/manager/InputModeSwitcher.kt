@@ -92,6 +92,7 @@ object InputModeSwitcher {
     const val USER_KEYCODE_MOVE_START = -23
     const val USER_KEYCODE_MOVE_END = -24
     const val USER_KEYCODE_CLIPBOARD = -25
+    const val USER_KEYCODE_LX17_SPLIT_NUM_SYM = -26
 
 
     /**

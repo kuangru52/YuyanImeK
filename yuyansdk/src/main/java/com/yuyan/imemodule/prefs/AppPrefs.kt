@@ -16,6 +16,7 @@ import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayCenterMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
 import com.yuyan.imemodule.prefs.behavior.HalfWidthSymbolsMode
+import com.yuyan.imemodule.prefs.behavior.KeyboardBlurStyle
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.KeyboardSymbolSlideUpMod
 import com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode
@@ -78,8 +79,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val windowCornerRadiusDp = int("window_corner_radius_dp", 16)
 
         val keyboardBlurEnable = bool("keyboard_blur_enable", false)
+        val keyboardBlurStyle = stringLike("keyboard_blur_style", KeyboardBlurStyle, KeyboardBlurStyle.DEFAULT)
         val keyboardBlurRadius = int("keyboard_blur_radius", 30)
         val keyboardBlurAlpha = int("keyboard_blur_alpha", 60)
+        val keyboardBlurAlphaLight = int("keyboard_blur_alpha_light", 60)
+        val keyboardBlurAlphaDark = int("keyboard_blur_alpha_dark", 60)
+        val keyboardBlurHighlightEnable = bool("keyboard_blur_highlight_enable", true)
+        val keyboardBlurHighlightAlpha = int("keyboard_blur_highlight_alpha", 30)
     }
 
     @Suppress("unused")
@@ -361,6 +367,29 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             false,
             R.string.keyboard_blur_enable_summary,
         )
+        val keyboardBlurStyle = list(
+            R.string.keyboard_blur_style_title,
+            "keyboard_blur_style",
+            KeyboardBlurStyle.DEFAULT,
+            KeyboardBlurStyle,
+            listOf(
+                KeyboardBlurStyle.DEFAULT,
+                KeyboardBlurStyle.GLASS,
+                KeyboardBlurStyle.SOFT_GLASS,
+                KeyboardBlurStyle.HYPEROS_FROST,
+                KeyboardBlurStyle.COLOROS_MATERIAL,
+                KeyboardBlurStyle.CUSTOM,
+            ),
+            listOf(
+                R.string.keyboard_blur_style_default,
+                R.string.keyboard_blur_style_glass,
+                R.string.keyboard_blur_style_soft_glass,
+                R.string.keyboard_blur_style_hyperos_frost,
+                R.string.keyboard_blur_style_coloros_material,
+                R.string.keyboard_blur_style_custom,
+            ),
+        ) { keyboardBlurEnable.getValue() }
+
         val keyboardBlurRadius = int(
             R.string.keyboard_blur_radius_title,
             "keyboard_blur_radius",
@@ -368,15 +397,41 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             5,
             100,
             "dp",
-        ) { keyboardBlurEnable.getValue() }
-        val keyboardBlurAlpha = int(
-            R.string.keyboard_blur_alpha_title,
-            "keyboard_blur_alpha",
+        ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM }
+
+        val keyboardBlurAlphaLight = int(
+            R.string.keyboard_blur_alpha_light_title,
+            "keyboard_blur_alpha_light",
             60,
             0,
             100,
             "%",
-        ) { keyboardBlurEnable.getValue() }
+        ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM }
+
+        val keyboardBlurAlphaDark = int(
+            R.string.keyboard_blur_alpha_dark_title,
+            "keyboard_blur_alpha_dark",
+            60,
+            0,
+            100,
+            "%",
+        ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM }
+
+        val keyboardBlurHighlightEnable = switch(
+            R.string.keyboard_blur_highlight_enable_title,
+            "keyboard_blur_highlight_enable",
+            true,
+            R.string.keyboard_blur_highlight_enable_summary,
+        ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM }
+
+        val keyboardBlurHighlightAlpha = int(
+            R.string.keyboard_blur_highlight_alpha_title,
+            "keyboard_blur_highlight_alpha",
+            30,
+            0,
+            100,
+            "%",
+        ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM && keyboardBlurHighlightEnable.getValue() }
     }
 
     private val providers = mutableListOf<ManagedPreferenceProvider>()

@@ -276,8 +276,14 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
             SkbMenuMode.Pinyin26Double -> Pair(InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN, CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + AppPrefs.getInstance().input.doublePYSchemaMode.getValue())
             else -> Pair(InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN, CustomConstant.SCHEMA_ZH_T9)
         }
+        val targetType = when (value.first) {
+            InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN -> KeyboardManager.KeyboardType.QWERTY
+            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> KeyboardManager.KeyboardType.LX17
+            InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> KeyboardManager.KeyboardType.STROKE
+            else -> KeyboardManager.KeyboardType.T9
+        }
         InputModeSwitcher.switchModeForSetting(value)
-        KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.T9)
+        KeyboardManager.instance.clearNonMainKeyboards(targetType)
         KeyboardManager.instance.switchKeyboard()
         inputView.resetToIdleState()
     }

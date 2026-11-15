@@ -37,6 +37,26 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
     protected var mCandidatesAdapter: CandidatesAdapter? = null
     protected var mDeleteButton: ImageView? = null
     protected var mIsExpanded = false
+    private var mDeleteHandler: android.os.Handler? = null
+    private val mDeleteRunnable = object : Runnable {
+        override fun run() {
+            if (DictDecoder.isCandidatesEmpty || DictDecoder.composingStrForDisplay.isBlank()) {
+                mDeleteHandler?.removeCallbacks(this)
+                if (mIsExpanded) {
+                    toggleCandidatesMore()
+                    inputView.updateCandidateBar()
+                }
+                return
+            }
+            inputView.responseKeyEvent(SoftKey(KeyEvent.KEYCODE_DEL))
+            mDeleteHandler?.postDelayed(this, 50)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        mDeleteHandler?.removeCallbacksAndMessages(null)
+    }
 
     open fun toggleCandidatesMore() {
         mIsExpanded = !mIsExpanded
@@ -74,18 +94,22 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 }
 
-                val isT9OrLx17 = InputModeSwitcher.isChineseT9 || InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-                val softKeyboard = mMajorView?.getSoftKeyboard()
-                val softKeySymbolHolder = softKeyboard?.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+                val isStroke = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
+                val isT9 = InputModeSwitcher.isChineseT9
                 val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
                 val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
+                val softKeyboard = mMajorView?.getSoftKeyboard()
+                val softKeySymbolHolder = softKeyboard?.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+                val lastRowFirstKey = softKeyboard?.mKeyRows?.lastOrNull()?.firstOrNull()
 
-                val leftOffset = if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Bottom)) {
+                val leftOffset = if (isStroke) {
                     0
-                } else if (isT9OrLx17) {
+                } else if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Bottom)) {
+                    0
+                } else if (isT9 || isLx17) {
                     if (softKeySymbolHolder != null && softKeySymbolHolder.mLeft == 0 && softKeySymbolHolder.mTop == 0) {
                         softKeySymbolHolder.mRight + softKeyboard.keyXMargin
-                    } else if (InputModeSwitcher.isChineseT9) {
+                    } else if (isT9) {
                         (EnvironmentSingleton.instance.skbWidth * 0.185f).toInt()
                     } else {
                         (EnvironmentSingleton.instance.skbWidth * 0.145f).toInt()
@@ -94,8 +118,12 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                     0
                 }
 
-                val bottomMargin = if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
+                val bottomMargin = if (isStroke || isT9) {
+                    0
+                } else if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
                     (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+                } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
+                    (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)
                 } else {
                     0
                 }
@@ -136,21 +164,8 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                     isClickable = true
                     isEnabled = true
 
-                    val deleteHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                    val deleteRunnable = object : Runnable {
-                        override fun run() {
-                            if (DictDecoder.isCandidatesEmpty || DictDecoder.composingStrForDisplay.isBlank()) {
-                                deleteHandler.removeCallbacks(this)
-                                if (mIsExpanded) {
-                                    toggleCandidatesMore()
-                                    inputView.updateCandidateBar()
-                                }
-                                return
-                            }
-                            // 允许长按连续删除拼音，但不播放连续音效与震动（无哒哒哒声音）
-                            inputView.responseKeyEvent(SoftKey(KeyEvent.KEYCODE_DEL))
-                            deleteHandler.postDelayed(this, 50)
-                        }
+                    if (mDeleteHandler == null) {
+                        mDeleteHandler = android.os.Handler(android.os.Looper.getMainLooper())
                     }
 
                     setOnTouchListener { _, motionEvent ->
@@ -163,7 +178,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                                     }
                                     return@setOnTouchListener true
                                 }
-                                deleteHandler.removeCallbacks(deleteRunnable)
+                                mDeleteHandler?.removeCallbacks(mDeleteRunnable)
                                 // 仅在按下时播放单次音效与震动
                                 DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_DEL)
                                 DevicesUtils.tryVibrate(this@InputBaseContainer)
@@ -176,10 +191,10 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                                     return@setOnTouchListener true
                                 }
                                 val longPressTimeout = AppPrefs.getInstance().keyboardSetting.longPressTimeout.getValue().toLong()
-                                deleteHandler.postDelayed(deleteRunnable, longPressTimeout)
+                                mDeleteHandler?.postDelayed(mDeleteRunnable, longPressTimeout)
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                deleteHandler.removeCallbacks(deleteRunnable)
+                                mDeleteHandler?.removeCallbacks(mDeleteRunnable)
                             }
                         }
                         true
@@ -192,17 +207,22 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 addView(mDeleteButton, delParams)
             }
 
+            val isStroke = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
+            val isT9 = InputModeSwitcher.isChineseT9
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val softKeyboard = mMajorView?.getSoftKeyboard()
             val softKeySymbolHolder = softKeyboard?.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+            val lastRowFirstKey = softKeyboard?.mKeyRows?.lastOrNull()?.firstOrNull()
 
-            val leftOffset = if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Bottom)) {
+            val leftOffset = if (isStroke) {
                 0
-            } else if (InputModeSwitcher.isChineseT9 || isLx17) {
+            } else if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Bottom)) {
+                0
+            } else if (isT9 || isLx17) {
                 if (softKeySymbolHolder != null && softKeySymbolHolder.mLeft == 0 && softKeySymbolHolder.mTop == 0) {
-                    softKeySymbolHolder.mRight + (softKeyboard?.keyXMargin ?: 0)
-                } else if (InputModeSwitcher.isChineseT9) {
+                    softKeySymbolHolder.mRight + (softKeyboard.keyXMargin)
+                } else if (isT9) {
                     (EnvironmentSingleton.instance.skbWidth * 0.185f).toInt()
                 } else {
                     (EnvironmentSingleton.instance.skbWidth * 0.145f).toInt()
@@ -211,8 +231,12 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 0
             }
 
-            val bottomMargin = if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
+            val bottomMargin = if (isStroke || isT9) {
+                0
+            } else if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
                 (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+            } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
+                (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)
             } else {
                 0
             }
@@ -231,12 +255,16 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 mDeleteButton?.layoutParams = delParams
             }
 
+            val overlayBottom = EnvironmentSingleton.instance.skbHeight - bottomMargin
+            mCandidatesGridOverlay?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             mCandidatesGridOverlay?.visibility = VISIBLE
             mDeleteButton?.visibility = VISIBLE
+            mMajorView?.setCandidateOverlayBounds(leftOffset.toFloat(), overlayBottom.toFloat())
             mCandidatesAdapter?.notifyDataSetChanged()
         } else {
             mCandidatesGridOverlay?.visibility = GONE
             mDeleteButton?.visibility = GONE
+            mMajorView?.setCandidateOverlayBounds(-1f, -1f)
         }
     }
 

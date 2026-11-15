@@ -18,11 +18,7 @@ import splitties.views.dsl.core.editText
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.matchParent
 
-class PrefixSettingsAdapter ( private val mDatas: MutableList<SideSymbol>, type:String) : RecyclerView.Adapter<PrefixSettingsAdapter.PrefixSettingsHolder>() {
-    private var  mType = "pinyin"
-    init {
-        mType = type
-    }
+class PrefixSettingsAdapter(private val mDatas: MutableList<SideSymbol>, @Suppress("UNUSED_PARAMETER") type: String = "pinyin") : RecyclerView.Adapter<PrefixSettingsAdapter.PrefixSettingsHolder>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PrefixSettingsHolder {
         val content = LinearLayout(Launcher.instance.context).apply {
@@ -31,7 +27,7 @@ class PrefixSettingsAdapter ( private val mDatas: MutableList<SideSymbol>, type:
                 gravity = Gravity.CENTER
                 setTextColor(activeTheme.keyTextColor)
                 id = R.id.et_prefix_setting_key
-            }, lParams(width = 0, weight = 1f, height = matchParent){
+            }, lParams(width = 0, weight = 1f, height = matchParent) {
                 setMargins(dp(20), 0, dp(20), 0)
             })
             add(editText {
@@ -49,35 +45,42 @@ class PrefixSettingsAdapter ( private val mDatas: MutableList<SideSymbol>, type:
     }
 
     override fun onBindViewHolder(holder: PrefixSettingsHolder, position: Int) {
-        if(position < mDatas.size) {
+        holder.keyWatcher?.let { holder.etPrefixKey.removeTextChangedListener(it) }
+        holder.valueWatcher?.let { holder.etPrefixValue.removeTextChangedListener(it) }
+
+        if (position in mDatas.indices) {
             holder.etPrefixKey.setText(mDatas[position].symbolKey)
             holder.etPrefixValue.setText(mDatas[position].symbolValue)
         }
-        holder.etPrefixKey.doOnTextChanged { s, _, _, _ ->
+
+        val keyWatcher = holder.etPrefixKey.doOnTextChanged { s, _, _, _ ->
             val key = s.toString()
             val bindPos = holder.bindingAdapterPosition
-            if(bindPos < mDatas.size) {
-                val data = mDatas[bindPos]
-                data.symbolKey = key
+            if (bindPos in mDatas.indices) {
+                mDatas[bindPos].symbolKey = key
             }
         }
-        holder.etPrefixValue.doOnTextChanged { s, _, _, _ ->
+        val valueWatcher = holder.etPrefixValue.doOnTextChanged { s, _, _, _ ->
             val value = s.toString()
             val bindPos = holder.bindingAdapterPosition
-            if(bindPos < mDatas.size) {
-                val data = mDatas[bindPos]
-                data.symbolValue = value
+            if (bindPos in mDatas.indices) {
+                mDatas[bindPos].symbolValue = value
             }
         }
+        holder.keyWatcher = keyWatcher
+        holder.valueWatcher = valueWatcher
     }
 
     override fun getItemCount(): Int {
         return mDatas.size
     }
 
-    inner class PrefixSettingsHolder(view: View) : RecyclerView.ViewHolder(view) {
+    class PrefixSettingsHolder(view: View) : RecyclerView.ViewHolder(view) {
         var etPrefixKey: EditText
         var etPrefixValue: EditText
+        var keyWatcher: android.text.TextWatcher? = null
+        var valueWatcher: android.text.TextWatcher? = null
+
         init {
             view.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.CENTER_VERTICAL

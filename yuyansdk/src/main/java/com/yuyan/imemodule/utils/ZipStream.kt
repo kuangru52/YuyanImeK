@@ -8,10 +8,13 @@ import java.util.zip.ZipInputStream
  */
 fun ZipInputStream.extract(destDir: File): List<File> {
     var entry = nextEntry
-    val canonicalDest = destDir.canonicalPath
+    val canonicalDest = if (destDir.canonicalPath.endsWith(File.separator)) destDir.canonicalPath else destDir.canonicalPath + File.separator
     while (entry != null) {
         val targetFile = File(destDir, entry.name)
-        if (!targetFile.canonicalPath.startsWith(canonicalDest)) throw SecurityException("Zip Slip detected: ${entry.name}")
+        val canonicalTarget = targetFile.canonicalPath
+        if (!canonicalTarget.startsWith(canonicalDest) && canonicalTarget != destDir.canonicalPath) {
+            throw SecurityException("Zip Slip detected: ${entry.name}")
+        }
         if (!entry.isDirectory) {
             targetFile.parentFile?.mkdirs()
             targetFile.outputStream().use { out -> copyTo(out) }

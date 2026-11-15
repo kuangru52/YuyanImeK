@@ -274,6 +274,7 @@ object KeyPreset {
         KeyEvent.KEYCODE_SPACE to arrayOf("空格"),
         InputModeSwitcher.USER_KEYCODE_SYMBOL to arrayOf("符号"),
         InputModeSwitcher.USER_KEYCODE_NUMBER to arrayOf("123"),
+        InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM to arrayOf("123", "符号"),
         InputModeSwitcher.USER_KEYCODE_RETURN to arrayOf("返回"),
         InputModeSwitcher.USER_KEYCODE_EMOJI to arrayOf("表情"),
     )

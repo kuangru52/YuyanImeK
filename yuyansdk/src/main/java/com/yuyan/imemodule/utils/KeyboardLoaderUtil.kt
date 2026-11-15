@@ -420,8 +420,7 @@ class KeyboardLoaderUtil private constructor() {
                     createLX17Keys(arrayOf(
                         InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL,
                         KeyEvent.KEYCODE_SPACE,
-                        InputModeSwitcher.USER_KEYCODE_NUMBER,
-                        InputModeSwitcher.USER_KEYCODE_SYMBOL
+                        InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM
                     ))
                 } else {
                     createLX17Keys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER, KeyEvent.KEYCODE_SPACE))
@@ -433,11 +432,10 @@ class KeyboardLoaderUtil private constructor() {
             }
         }
         if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue() == Lx17PrefixMode.Bottom) {
-            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.33f }
-            t9Keys[1].apply { mLeftF = 0.34f; widthF = 0.225f }
-            t9Keys[2].apply { mLeftF = 0.57f; widthF = 0.11f }
-            t9Keys[3].apply { mLeftF = 0.685f; widthF = 0.11f }
-            softKeyToggle.apply { mLeftF = 0.80f; widthF = 0.195f }
+            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.330f }
+            t9Keys[1].apply { mLeftF = 0.335f; widthF = 0.330f }
+            t9Keys[2].apply { mLeftF = 0.670f; widthF = 0.125f }
+            softKeyToggle.apply { mLeftF = 0.800f; widthF = 0.195f }
         } else if (t9Keys.size == 3) {
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.140f }
             t9Keys[1].apply { mLeftF = 0.145f; widthF = 0.1416667f }
@@ -614,13 +612,10 @@ class KeyboardLoaderUtil private constructor() {
     }
 
     companion object {
-        private var mInstance: KeyboardLoaderUtil? = null
         private val mSoftKeyboardMap = HashMap<Int, SoftKeyboard?>() //缓存所有可用键盘
         @JvmStatic
-        val instance: KeyboardLoaderUtil
-            get() {
-                if (null == mInstance) mInstance = KeyboardLoaderUtil()
-                return mInstance!!
-            }
+        val instance: KeyboardLoaderUtil by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {
+            KeyboardLoaderUtil()
+        }
     }
 }

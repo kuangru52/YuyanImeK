@@ -308,10 +308,15 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                     data.isKeep = 1 - data.isKeep
                     DataBaseKT.instance.clipboardDao().update(data)
                     showClipBoardView(SkbMenuMode.ClipBoard)
-                } else if(menuBridge.position == 1){
+                } else if (menuBridge.position == 1) {
                     val data: Clipboard = copyContents.removeAt(position)
                     DataBaseKT.instance.clipboardDao().deleteByContent(data.content)
-                    mRVSymbolsView.adapter?.notifyItemRemoved(position)
+                    if (copyContents.isEmpty()) {
+                        showClipBoardView(SkbMenuMode.ClipBoard)
+                    } else {
+                        mRVSymbolsView.adapter?.notifyItemRemoved(position)
+                        mRVSymbolsView.adapter?.notifyItemRangeChanged(position, copyContents.size - position)
+                    }
                 }
             } else {
                 val content = copyContents[position].content

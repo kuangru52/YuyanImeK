@@ -11,7 +11,7 @@ interface SkbFunDao : BaseDao<SkbFun> {
     fun getAllMenu(): List<SkbFun>
 
     @Query("select * from skbfun where isKeep = 1 ORDER BY position ASC")
-    fun getALlBarMenu(): List<SkbFun>
+    fun getAllBarMenu(): List<SkbFun>
 
     @Query("select * from skbfun where name = :name AND isKeep = 1")
     fun getBarMenu(name: String):SkbFun?

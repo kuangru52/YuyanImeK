@@ -96,16 +96,9 @@ abstract class DataBaseKT : RoomDatabase() {
             .addMigrations(MIGRATION_4_5)
             .addMigrations(MIGRATION_5_6)
             .addMigrations(MIGRATION_6_7)
-            .addCallback(object :Callback(){
+            .addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
-                    ThreadPoolUtils.executeSingleton {
-                        initDb()
-                    }
-                }
-
-                override fun onOpen(db: SupportSQLiteDatabase) {
-                    super.onOpen(db)
                     ThreadPoolUtils.executeSingleton {
                         initDb()
                         initPhrasesDb()
@@ -113,7 +106,7 @@ abstract class DataBaseKT : RoomDatabase() {
                 }
             })
             .build()
-        private fun initDb() {  //初始化数据库数据
+        private fun initDb() {  // 初始化数据库数据
             runCatching {
                 if (instance.sideSymbolDao().getAllSideSymbolPinyin().isEmpty()) {
                     val symbolPinyin = listOf("，", "。", "？", "！", "～", "：", "；", ".").map { symbolKey ->
@@ -144,7 +137,7 @@ abstract class DataBaseKT : RoomDatabase() {
                     val presets = presetContents.map { QuickPhrase(it) }
                     instance.quickPhraseDao().insertAll(presets)
                 }
-                if(instance.skbFunDao().getAllMenu().isEmpty()) {
+                if (instance.skbFunDao().getAllMenu().isEmpty()) {
                     val skbFuns = listOf(
                         SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 1, position = 0),
                         SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 1, position = 1),
@@ -168,10 +161,8 @@ abstract class DataBaseKT : RoomDatabase() {
                     )
                     instance.skbFunDao().insertAll(skbFuns)
                 } else {
-                    val currentBarMenu = instance.skbFunDao().getALlBarMenu()
-                    val oldDefaultNames = listOf(SkbMenuMode.ClipBoard.name, SkbMenuMode.Emojicon.name, SkbMenuMode.SwitchKeyboard.name)
-                    val currentNames = currentBarMenu.map { it.name }
-                    if (currentNames == oldDefaultNames || currentNames.isEmpty()) {
+                    val currentBarMenu = instance.skbFunDao().getAllBarMenu()
+                    if (currentBarMenu.isEmpty()) {
                         instance.skbFunDao().deleteAllBarMenu()
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 1, position = 0))
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 1, position = 1))

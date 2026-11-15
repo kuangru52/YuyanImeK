@@ -622,6 +622,16 @@ class CustomThemeActivity : AppCompatActivity() {
             isShiftKeyInActivity(key) -> {
                 setConsoleBarContent("已圈选按键区域：[ 上档键 ]", createOpacitySlider({ theme.shiftKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(shiftKeyBackgroundColor = it.shiftKeyBackgroundColor.withAlpha(alpha), shiftKeyActiveBackgroundColor = it.shiftKeyActiveBackgroundColor.withAlpha(alpha), shiftKeyLockBackgroundColor = it.shiftKeyLockBackgroundColor.withAlpha(alpha)) } }, shiftKeyBgColorRow, shiftKeyActiveBgColorRow, shiftKeyLockBgColorRow, shiftKeyTextColorRow, shiftKeyPressColorRow)
             }
+            key.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM -> {
+                setConsoleBarContent(
+                    "已圈选按键区域：[ 123 / 符号 双色按键 ]",
+                    createOpacitySlider({ theme.numberKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(numberKeyBackgroundColor = it.numberKeyBackgroundColor.withAlpha(alpha), symbolKeyBackgroundColor = it.symbolKeyBackgroundColor.withAlpha(alpha)) } },
+                    numberKeyBgColorRow,
+                    numberKeyTextColorRow,
+                    symbolKeyBgColorRow,
+                    symbolKeyTextColorRow
+                )
+            }
             key.code == InputModeSwitcher.USER_KEYCODE_SYMBOL || label == "符号" -> {
                 setConsoleBarContent("已圈选按键区域：[ 符号键 ]", createOpacitySlider({ theme.symbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(symbolKeyBackgroundColor = it.symbolKeyBackgroundColor.withAlpha(alpha)) } }, symbolKeyBgColorRow, symbolKeyTextColorRow, symbolKeyPressColorRow)
             }

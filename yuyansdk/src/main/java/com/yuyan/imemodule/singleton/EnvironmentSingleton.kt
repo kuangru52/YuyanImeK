@@ -31,7 +31,7 @@ class EnvironmentSingleton private constructor() {
     var holderWidth = 0 // 单手模式下键盘占位区域宽度
         private set
     var heightForCandidatesArea = 0 // 候选词区域的高度
-    var heightForcomposing = 0 // 候选词拼音区域的高度
+    var heightForComposing = 0 // 候选词拼音区域的高度
     var heightForCandidates = 0 // 候选词区域的高度
     var heightForFullDisplayBar = 0 // 智能导航栏高度
     var heightForKeyboardMove = 0 // 悬浮键盘移动条高度
@@ -91,9 +91,9 @@ class EnvironmentSingleton private constructor() {
         }
         skbHeight = (screenHeightVertical * keyboardHeightRatio).toInt()
         heightForCandidatesArea = (screenHeightVertical * candidatesHeightRatio * 1.3f).toInt().coerceAtLeast(DevicesUtils.dip2px(42f))
-        heightForcomposing = (heightForCandidatesArea * 0.35f).toInt()
+        heightForComposing = (heightForCandidatesArea * 0.35f).toInt()
         heightForCandidates = (heightForCandidatesArea * 0.65f).toInt()
-        composingTextSize = DevicesUtils.px2sp((heightForcomposing * 0.85f).toInt())
+        composingTextSize = DevicesUtils.px2sp((heightForComposing * 0.85f).toInt())
 
         val candidateSizePercent = prefs.candidateTextSize.getValue()
         val baseCandidateSp = DevicesUtils.px2sp((heightForCandidatesArea.toFloat() * 0.52f).toInt())
@@ -140,14 +140,9 @@ class EnvironmentSingleton private constructor() {
         get() = if(!instance.keyboardModeFloat) (instance.inputAreaWidth - instance.skbWidth)/2 else 0
 
     companion object {
-        private var mInstance: EnvironmentSingleton? = null
         @JvmStatic
-		val instance: EnvironmentSingleton
-            get() {
-                if (null == mInstance) {
-                    mInstance = EnvironmentSingleton()
-                }
-                return mInstance!!
-            }
+        val instance: EnvironmentSingleton by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {
+            EnvironmentSingleton()
+        }
     }
 }
