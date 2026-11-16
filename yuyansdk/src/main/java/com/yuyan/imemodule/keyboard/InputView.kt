@@ -481,8 +481,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val isFloat = env.keyboardModeFloat
 
         val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
-        val targetW = env.skbWidth
-        val targetH = if (totalH > 0) totalH else dp(300)
+        val targetW = if (width > 0) width else env.skbWidth
+        val targetH = if (height > 0) height else (if (totalH > 0) totalH else dp(300))
 
         val background = if (rawBackground is BitmapDrawable) {
             rawBackground
