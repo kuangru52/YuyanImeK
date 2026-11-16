@@ -476,13 +476,32 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val keyTextColor = activeTheme.keyTextColor
         val env = EnvironmentSingleton.instance
         val isKeyBorder = ThemeManager.prefs.keyBorder.getValue()
-        val background = activeTheme.backgroundDrawable(isKeyBorder)
+        val rawBackground = activeTheme.backgroundDrawable(isKeyBorder)
         val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
         val isFloat = env.keyboardModeFloat
 
+        val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
+        val targetW = env.skbWidth
+        val targetH = if (totalH > 0) totalH else dp(300)
+
+        val background = if (rawBackground is BitmapDrawable) {
+            rawBackground
+        } else if (targetW > 0 && targetH > 0) {
+            try {
+                val bitmap = androidx.core.graphics.createBitmap(targetW, targetH)
+                val canvas = android.graphics.Canvas(bitmap)
+                rawBackground.setBounds(0, 0, targetW, targetH)
+                rawBackground.draw(canvas)
+                bitmap.toDrawable(context.resources)
+            } catch (_: Exception) {
+                rawBackground
+            }
+        } else {
+            rawBackground
+        }
+
         if (background is BitmapDrawable) {
-            val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
-            val scaledBitmap = background.bitmap.scale(env.skbWidth, totalH)
+            val scaledBitmap = background.bitmap.scale(targetW, targetH)
             val drawable = scaledBitmap.toDrawable(context.resources).apply {
                 colorFilter = background.colorFilter
             }
