@@ -1,11 +1,13 @@
 package com.yuyan.imemodule.libs.recyclerview;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Objects;
 import androidx.annotation.NonNull;
 import androidx.collection.SparseArrayCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -13,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.StaggeredGridLayoutManager;
 import com.yuyan.imemodule.R;
 
+@SuppressWarnings({"rawtypes", "unchecked"})
 class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private static final int BASE_ITEM_TYPE_FOOTER = 200000;
 
@@ -89,9 +92,9 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             return new ViewHolder(contentView);
         }
 
-        contentView = mFootViews.get(viewType);
-        if (contentView != null) {
-            return new ViewHolder(contentView);
+        View footView = mFootViews.get(viewType);
+        if (footView != null) {
+            return new ViewHolder(footView);
         }
 
         final RecyclerView.ViewHolder viewHolder = mAdapter.onCreateViewHolder(parent, viewType);
@@ -112,7 +115,7 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         viewGroup.addView(viewHolder.itemView);
 
         try {
-            Field itemView = getSupperClass(viewHolder.getClass()).getDeclaredField("itemView");
+            Field itemView = getSuperClass(viewHolder.getClass()).getDeclaredField("itemView");
             if (!itemView.isAccessible()) itemView.setAccessible(true);
             itemView.set(viewHolder, contentView);
         } catch (Exception ignored) {
@@ -120,10 +123,10 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return viewHolder;
     }
 
-    private Class<?> getSupperClass(Class<?> aClass) {
-        Class<?> supperClass = aClass.getSuperclass();
-        if (supperClass != null && !supperClass.equals(Object.class)) {
-            return getSupperClass(supperClass);
+    private Class<?> getSuperClass(Class<?> aClass) {
+        Class<?> superClass = aClass.getSuperclass();
+        if (superClass != null && !Objects.equals(superClass, Object.class)) {
+            return getSuperClass(superClass);
         }
         return aClass;
     }
@@ -197,7 +200,7 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public boolean isHeaderOrFooter(RecyclerView.ViewHolder holder) {
         if (holder instanceof ViewHolder) return true;
 
-        return isHeaderOrFooter(holder.getAdapterPosition());
+        return isHeaderOrFooter(holder.getAbsoluteAdapterPosition());
     }
 
     public boolean isHeaderOrFooter(int position) {
@@ -212,6 +215,7 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return position >= getHeaderCount() + getContentItemCount();
     }
 
+    @SuppressLint("NotifyDataSetChanged")
     public void addFooterView(View view) {
         if (mFootViews.indexOfValue(view) < 0) {
             mFootViews.put(getFooterCount() + BASE_ITEM_TYPE_FOOTER, view);
@@ -219,20 +223,13 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
     }
 
-    public void addFooterViewAndNotify(View view) {
-        addFooterView(view);
-    }
-
+    @SuppressLint("NotifyDataSetChanged")
     public void removeFooterView(View view) {
         int footerIndex = mFootViews.indexOfValue(view);
         if (footerIndex == -1) return;
 
         mFootViews.removeAt(footerIndex);
         notifyDataSetChanged();
-    }
-
-    public void removeFooterViewAndNotify(View view) {
-        removeFooterView(view);
     }
 
     public int getHeaderCount() {
