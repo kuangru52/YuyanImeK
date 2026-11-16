@@ -213,12 +213,14 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     public void addFooterView(View view) {
-        mFootViews.put(getFooterCount() + BASE_ITEM_TYPE_FOOTER, view);
+        if (mFootViews.indexOfValue(view) < 0) {
+            mFootViews.put(getFooterCount() + BASE_ITEM_TYPE_FOOTER, view);
+            notifyDataSetChanged();
+        }
     }
 
     public void addFooterViewAndNotify(View view) {
         addFooterView(view);
-        notifyItemInserted(getHeaderCount() + getContentItemCount() + getFooterCount() - 1);
     }
 
     public void removeFooterView(View view) {
@@ -226,14 +228,11 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (footerIndex == -1) return;
 
         mFootViews.removeAt(footerIndex);
+        notifyDataSetChanged();
     }
 
     public void removeFooterViewAndNotify(View view) {
-        int footerIndex = mFootViews.indexOfValue(view);
-        if (footerIndex == -1) return;
-
-        mFootViews.removeAt(footerIndex);
-        notifyItemRemoved(getHeaderCount() + getContentItemCount() + footerIndex);
+        removeFooterView(view);
     }
 
     public int getHeaderCount() {
