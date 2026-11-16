@@ -391,9 +391,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
 
         val topBg = applyKeyAlpha(mActiveTheme.numberKeyBackgroundColor)
-        val topTextColor = applyKeyAlpha(mActiveTheme.numberKeyTextColor)
+        val topTextColor = mActiveTheme.numberKeyTextColor
         val bottomBg = applyKeyAlpha(mActiveTheme.symbolKeyBackgroundColor)
-        val bottomTextColor = applyKeyAlpha(mActiveTheme.symbolKeyTextColor)
+        val bottomTextColor = mActiveTheme.symbolKeyTextColor
 
         val effectiveBottom = if (isKeyBorder && isKeyShadow) bottom - shadowDepth else bottom
         val midY = (top + effectiveBottom) / 2f
@@ -576,7 +576,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             flatCap.draw(canvas)
         }
 
-        val textColor = applyKeyAlpha(when {
+        val textColor = when {
             override?.textInt() != null -> override.textInt()!!
             isEnterKey(softKey) -> mActiveTheme.accentKeyTextColor
             isSpaceKey(softKey) -> mActiveTheme.spaceKeyTextColor
@@ -590,9 +590,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             isNumberKey(softKey) -> mActiveTheme.numberKeyTextColor
             isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyTextColor
             else -> mActiveTheme.keyTextColor
-        })
+        }
 
-        val smallSymbolColor = applyKeyAlpha(override?.symbolInt() ?: mActiveTheme.keySmallSymbolColor)
+        val smallSymbolColor = override?.symbolInt() ?: mActiveTheme.keySmallSymbolColor
 
 
         var keyLabel = if(InputModeSwitcher.isLower && InputModeSwitcher.isEnglish) softKey.keyLabel.lowercase() else softKey.keyLabel
