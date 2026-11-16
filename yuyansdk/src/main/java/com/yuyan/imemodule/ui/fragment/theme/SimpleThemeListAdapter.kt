@@ -12,6 +12,8 @@ open class SimpleThemeListAdapter<T : Theme>(private val entries: List<T>) :
 
     class ViewHolder(val ui: Ui) : RecyclerView.ViewHolder(ui.root)
 
+    var itemState: ThemeThumbnailUi.State = ThemeThumbnailUi.State.Selected
+
     var selected = -1
         set(value) {
             val last = field
@@ -33,7 +35,7 @@ open class SimpleThemeListAdapter<T : Theme>(private val entries: List<T>) :
             val theme = entries[position]
             setTheme(theme)
             editButton.visibility = View.GONE
-            setChecked(position == selected)
+            setChecked(if (position == selected) itemState else ThemeThumbnailUi.State.Normal)
             root.setOnClickListener {
                 onClick(theme)
                 selected = position

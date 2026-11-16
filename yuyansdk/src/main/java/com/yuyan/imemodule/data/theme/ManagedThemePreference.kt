@@ -15,6 +15,7 @@ class ManagedThemePreference(
 
     override fun setValue(value: Theme) {
         sharedPreferences.edit { putString(key, value.name) }
+        fireChange()
     }
 
     override fun getValue(): Theme =

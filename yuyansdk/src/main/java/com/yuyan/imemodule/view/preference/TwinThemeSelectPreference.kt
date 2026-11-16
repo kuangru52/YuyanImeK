@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import com.yuyan.imemodule.R
-import com.yuyan.imemodule.data.theme.ManagedThemePreference
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.displayName
@@ -34,8 +33,28 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
     var lightTitle: String = "亮色模式主题"
     var darkTitle: String = "暗色模式主题"
 
-    var lightPref: ManagedThemePreference? = null
-    var darkPref: ManagedThemePreference? = null
+    var lightPref: ManagedPreference<Theme>? = null
+    var darkPref: ManagedPreference<Theme>? = null
+
+    private val lightChangeListener = ManagedPreference.OnChangeListener<Theme> { _, _ ->
+        notifyChanged()
+    }
+
+    private val darkChangeListener = ManagedPreference.OnChangeListener<Theme> { _, _ ->
+        notifyChanged()
+    }
+
+    override fun onAttached() {
+        super.onAttached()
+        lightPref?.registerOnChangeListener(lightChangeListener)
+        darkPref?.registerOnChangeListener(darkChangeListener)
+    }
+
+    override fun onDetached() {
+        super.onDetached()
+        lightPref?.unregisterOnChangeListener(lightChangeListener)
+        darkPref?.unregisterOnChangeListener(darkChangeListener)
+    }
 
     init {
         layoutResource = R.layout.sdk_item_preference_card_single
@@ -155,7 +174,7 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
         cardContent.addView(twinRoot)
     }
 
-    private fun showThemePickerDialog(titleStr: String, targetPref: ManagedThemePreference?) {
+    private fun showThemePickerDialog(titleStr: String, targetPref: ManagedPreference<Theme>?) {
         if (targetPref == null) return
         var dialog: AlertDialog? = null
         val view = ResponsiveThemeListView(context).apply {
@@ -163,6 +182,7 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
         }
         val currentTheme = targetPref.getValue()
         val allThemes = ThemeManager.getAllThemes()
+        val targetState = if (titleStr == lightTitle) com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.LightMode else com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.DarkMode
         val adapter = object : SimpleThemeListAdapter<Theme>(allThemes) {
             override fun onClick(theme: Theme) {
                 targetPref.setValue(theme)
@@ -171,6 +191,7 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
             }
         }.apply {
             selected = allThemes.indexOfFirst { it.name == currentTheme.name }
+            itemState = targetState
         }
         view.adapter = adapter
         dialog = AlertDialog.Builder(context)
