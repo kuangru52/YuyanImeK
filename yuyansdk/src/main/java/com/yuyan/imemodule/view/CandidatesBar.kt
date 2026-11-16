@@ -231,22 +231,30 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
     // 初始化候选词界面
     private fun initCandidateView() {
-        if(!::mCandidatesDataContainer.isInitialized) {
-            mCandidatesDataContainer = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+        if (!::mRVCandidates.isInitialized) {
+            mRVCandidates = RecyclerView(context).apply {
+                setItemAnimator(null)
                 visibility = GONE
+                layoutManager = CustomLinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
             }
-            candidatesData = LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
+            mCandidatesAdapter = CandidatesBarAdapter(context)
+            mCandidatesAdapter.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
+                mCvListener.onClickChoice(position)
             }
-            mRightArrowBtn = ImageView(context).apply {
-                isClickable = true
-                isEnabled = true
-                setImageResource(R.drawable.ic_arrow_down_pretty)
-                drawable?.setTint(activeTheme.keyTextColor)
-                applyCircleBackground(this, activeTheme.keyTextColor)
-            }
+            mRVCandidates.setAdapter(mCandidatesAdapter)
+            mRVCandidates.addOnScrollListener(object : OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        val layoutManager = recyclerView.layoutManager as LinearLayoutManager
+                        DictDecoder.activeCandidateBar = layoutManager.findLastVisibleItemPosition()
+                        val itemCount = recyclerView.adapter?.itemCount
+                        if ((KeyboardManager.instance.currentContainer !is CandidatesContainer) && (itemCount != null) && (DictDecoder.activeCandidateBar >= itemCount - 1)) {
+                            DictDecoder.nextPageCandidates
+                        }
+                    }
+                }
+            })
+
             mCloseAssociateBtn = ImageView(context).apply {
                 isClickable = true
                 isEnabled = true
@@ -260,71 +268,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                     mCvListener.onClickClearCandidate()
                 }
             }
-            mRVCandidates = RecyclerView(context).apply {
-                setItemAnimator(null)
-                layoutParams = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-                layoutManager =
-                    CustomLinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
-            }
-            mCandidatesAdapter = CandidatesBarAdapter(context)
-            mCandidatesAdapter.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
-                mCvListener.onClickChoice(position)
-            }
-            mRVCandidates.setAdapter(mCandidatesAdapter)
-            mRVCandidates.addOnScrollListener(object : OnScrollListener() {
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                        DictDecoder.activeCandidateBar =
-                            layoutManager.findLastVisibleItemPosition()
-                        val itemCount = recyclerView.adapter?.itemCount
-                        if ((KeyboardManager.instance.currentContainer !is CandidatesContainer) && (itemCount != null) && (DictDecoder.activeCandidateBar >= itemCount - 1)) {
-                            DictDecoder.nextPageCandidates
-                        }
-                    }
-                }
-            })
-
-            mCandidatesDataContainer.addView(candidatesData, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            this.addView(mCandidatesDataContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        } else {
-            if (mRightArrowBtn.parent != null) (mRightArrowBtn.parent as ViewGroup).removeView(mRightArrowBtn)
-            if (mCloseAssociateBtn.parent != null) (mCloseAssociateBtn.parent as ViewGroup).removeView(mCloseAssociateBtn)
-            if (mRVCandidates.parent != null) (mRVCandidates.parent as ViewGroup).removeView(mRVCandidates)
         }
-        var menuHeight = (instance.heightForCandidatesArea * 0.8).toInt()
-        mRightArrowBtn.layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginEnd = dp(10) }
-        candidatesData.layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        mRightArrowBtn.setOnClickListener {
-            if (isEditMode) {
-                onArrowClick?.invoke()
-            } else {
-                mCvListener.onClickMenu(SkbMenuMode.CandidatesMore)
-            }
-        }
-        candidatesData.setOnClickListener {
-            if (isEditMode) onToolbarClick?.invoke()
-        }
-        val oneHandedMod = AppPrefs.getInstance().keyboardSetting.oneHandedMod.getValue()
-        val isLeftMode = oneHandedMod == KeyboardOneHandedMod.LEFT
-
-        candidatesData.removeAllViews()
-        if (isLeftMode) {
-            mRightArrowBtn.layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginStart = dp(10) }
-            mCloseAssociateBtn.layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginStart = dp(8) }
-            candidatesData.addView(mRightArrowBtn)
-            candidatesData.addView(mCloseAssociateBtn)
-            candidatesData.addView(mRVCandidates, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, 1f))
-        } else {
-            mRightArrowBtn.layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginEnd = dp(10) }
-            mCloseAssociateBtn.layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginEnd = dp(8) }
-            candidatesData.addView(mRVCandidates, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, 1f))
-            candidatesData.addView(mCloseAssociateBtn)
-            candidatesData.addView(mRightArrowBtn)
-        }
-
-        mCandidatesAdapter.notifyChanged()
-        updateLogoView()
     }
 
     //初始化标题栏
@@ -467,7 +411,21 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
         mLlContainer.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, menuHeight, 0f)
         mLlMenuHolder.layoutParams = LinearLayout.LayoutParams(0, menuHeight, 1f)
-        mRVContainerMenu.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, menuHeight)
+
+        mLlMenuHolder.removeAllViews()
+        mLlMenuHolder.addView(mRVContainerMenu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, menuHeight, 0f))
+        if (::mRVCandidates.isInitialized) {
+            mLlMenuHolder.addView(mRVCandidates, LinearLayout.LayoutParams(0, menuHeight, 1f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            })
+        }
+        if (::mCloseAssociateBtn.isInitialized) {
+            mLlMenuHolder.addView(mCloseAssociateBtn, LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            })
+        }
         mCandidatesMenuAdapter.notifyChanged()
     }
 
@@ -547,41 +505,81 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             background = null
             setPadding(0, 0, 0, 0)
         }
+        if (::mCandidatesMenuContainer.isInitialized) {
+            mCandidatesMenuContainer.visibility = VISIBLE
+        }
+
         if (DictDecoder.isCandidatesEmpty) {
-            mRightArrowBtn.drawable.setLevel(0)
-            showViewVisibility(mCandidatesMenuContainer)
-            mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
-            mCandidatesMenuAdapter.notifyChanged()
+            if (::mLlContainer.isInitialized) {
+                mLlContainer.visibility = if (CustomConstant.flowerTypeface == FlowerTypefaceMode.Disabled) GONE else VISIBLE
+            }
+            if (::mRVContainerMenu.isInitialized) mRVContainerMenu.visibility = VISIBLE
+            if (::mRVCandidates.isInitialized) mRVCandidates.visibility = GONE
+            if (::mCloseAssociateBtn.isInitialized) mCloseAssociateBtn.visibility = GONE
+            if (::mMenuRightArrowBtn.isInitialized) {
+                mMenuRightArrowBtn.visibility = VISIBLE
+                val isExpanded = (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.isCandidatesExpanded() == true
+                mMenuRightArrowBtn.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
+                mMenuRightArrowBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
+                mMenuRightArrowBtn.background = null
+            }
+            if (::mCandidatesMenuAdapter.isInitialized) {
+                mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
+                mCandidatesMenuAdapter.notifyChanged()
+            }
         } else {
-            if (DictDecoder.candidateSize > DictDecoder.activeCandidateBar) mRVCandidates.layoutManager?.scrollToPosition(DictDecoder.activeCandidateBar)
-            showViewVisibility(mCandidatesDataContainer)
+            if (::mLlContainer.isInitialized) mLlContainer.visibility = GONE
+            if (::mRVContainerMenu.isInitialized) mRVContainerMenu.visibility = GONE
+            if (::mRVCandidates.isInitialized) {
+                mRVCandidates.visibility = VISIBLE
+                if (DictDecoder.candidateSize > DictDecoder.activeCandidateBar) {
+                    mRVCandidates.layoutManager?.scrollToPosition(DictDecoder.activeCandidateBar)
+                }
+            }
             val isAssoc = DictDecoder.isAssociate
-            mCloseAssociateBtn.visibility = if (isAssoc) VISIBLE else GONE
-            mCloseAssociateBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
-            mCloseAssociateBtn.background = null
-            mRightArrowBtn.visibility = if (isAssoc) GONE else VISIBLE
-            val isExpanded = (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.isCandidatesExpanded() == true
-            mRightArrowBtn.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
-            mRightArrowBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
-            mRightArrowBtn.background = null
-            mCandidatesAdapter.notifyChanged()
+            if (::mCloseAssociateBtn.isInitialized) {
+                mCloseAssociateBtn.visibility = if (isAssoc) VISIBLE else GONE
+                mCloseAssociateBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
+                mCloseAssociateBtn.background = null
+            }
+            if (::mMenuRightArrowBtn.isInitialized) {
+                mMenuRightArrowBtn.visibility = VISIBLE
+                val isExpanded = (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.isCandidatesExpanded() == true
+                mMenuRightArrowBtn.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
+                mMenuRightArrowBtn.drawable?.setTint(activeTheme.arrowButtonTextColor)
+                mMenuRightArrowBtn.background = null
+            }
+            if (::mCandidatesAdapter.isInitialized) {
+                mCandidatesAdapter.notifyChanged()
+            }
         }
         activeCandNo = 0
-        mCandidatesAdapter.activeCandidates(activeCandNo)
-        mCandidatesAdapter.notifyChanged()
-        mCandidatesMenuAdapter.notifyChanged()
+        if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.activeCandidates(activeCandNo)
+        if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.notifyChanged()
+        if (::mCandidatesMenuAdapter.isInitialized) mCandidatesMenuAdapter.notifyChanged()
     }
 
     /**
      * 显示表情
      */
     fun showEmoji() {
-        showViewVisibility(mCandidatesMenuContainer)
-        mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
+        if (::mCandidatesMenuContainer.isInitialized) {
+            mCandidatesMenuContainer.visibility = VISIBLE
+        }
+        if (::mLlContainer.isInitialized) {
+            mLlContainer.visibility = if (CustomConstant.flowerTypeface == FlowerTypefaceMode.Disabled) GONE else VISIBLE
+        }
+        if (::mRVContainerMenu.isInitialized) mRVContainerMenu.visibility = VISIBLE
+        if (::mRVCandidates.isInitialized) mRVCandidates.visibility = GONE
+        if (::mCloseAssociateBtn.isInitialized) mCloseAssociateBtn.visibility = GONE
+        if (::mCandidatesMenuAdapter.isInitialized) {
+            mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
+            mCandidatesMenuAdapter.notifyChanged()
+        }
         activeCandNo = 0
-        mCandidatesAdapter.activeCandidates(activeCandNo)
-        mCandidatesAdapter.notifyChanged()
-        mCandidatesMenuAdapter.notifyChanged()
+        if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.activeCandidates(activeCandNo)
+        if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.notifyChanged()
+        if (::mCandidatesMenuAdapter.isInitialized) mCandidatesMenuAdapter.notifyChanged()
     }
 
     /**
