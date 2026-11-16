@@ -9,6 +9,7 @@ import androidx.preference.PreferenceManager
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.application.CustomConstant
+import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.behavior.ChineseAssociationMode
 import com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode
@@ -366,6 +367,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "keyboard_blur_enable",
             false,
             R.string.keyboard_blur_enable_summary,
+            enableUiOn = {
+                val theme = ThemeManager.activeTheme
+                theme.backgroundImage == null && theme.keyboardResources == 0
+            }
         )
         val keyboardBlurStyle = list(
             R.string.keyboard_blur_style_title,
