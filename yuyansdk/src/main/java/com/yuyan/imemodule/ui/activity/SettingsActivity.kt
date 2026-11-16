@@ -18,7 +18,6 @@ import androidx.navigation.ui.setupWithNavController
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.databinding.ActivitySettingsBinding
 import com.yuyan.imemodule.prefs.AppPrefs
-import com.yuyan.imemodule.ui.setup.SetupActivity
 import com.yuyan.imemodule.utils.startActivity
 import splitties.dimensions.dp
 import splitties.views.topPadding

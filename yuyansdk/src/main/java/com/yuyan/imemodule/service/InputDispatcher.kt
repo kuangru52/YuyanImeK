@@ -31,7 +31,7 @@ object InputDispatcher {
 
     // 选择某个候选拼音
     fun selectPrefix(index: Int) {
-        DictDecoder.selectPrefix(index)
+        DictDecoder.selectPrefix()
         RimeEngine.selectPinyin(index)
     }
 
@@ -61,7 +61,7 @@ object InputDispatcher {
 
     // 根据输入的字符查询候选词
     fun predictAssociationWords(words: String) {
-        DictDecoder.getAssociateWord(words)
+        DictDecoder.getAssociateWord()
         RimeEngine.predictAssociationWords(words)
     }
 

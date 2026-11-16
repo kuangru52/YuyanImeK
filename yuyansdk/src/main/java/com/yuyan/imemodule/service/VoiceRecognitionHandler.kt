@@ -89,24 +89,6 @@ class VoiceRecognitionHandler(
         }
     }
 
-    private val delayedPreStartRunnable = Runnable {
-        if (::speechRecognitionManager.isInitialized) {
-            speechRecognitionManager.startPreStart()
-        }
-    }
-
-    fun startDelayedPreStart(delayMs: Long = 150) {
-        mainHandler.removeCallbacks(delayedPreStartRunnable)
-        mainHandler.postDelayed(delayedPreStartRunnable, delayMs)
-    }
-
-    fun cancelPreStart() {
-        mainHandler.removeCallbacks(delayedPreStartRunnable)
-        if (::speechRecognitionManager.isInitialized) {
-            speechRecognitionManager.cancelPreStart()
-        }
-    }
-
     @android.annotation.SuppressLint("MissingPermission")
     fun startRecognition() {
         if (!::speechRecognitionManager.isInitialized) {
@@ -246,6 +228,7 @@ class VoiceRecognitionHandler(
 
     private fun handleSpeechResult(text: String) {
         postToMain {
+            val wasFinishing = finishing
             if (finishing) {
                 finishing = false
                 mainHandler.removeCallbacks(finishTimeoutRunnable)
@@ -277,7 +260,11 @@ class VoiceRecognitionHandler(
             lastPartialText = ""
             resetInputBoxBookkeeping()
 
-            onVoiceComplete()
+            if (wasFinishing) {
+                onVoiceComplete()
+            } else {
+                onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.LISTENING))
+            }
         }
     }
 

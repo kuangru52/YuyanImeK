@@ -19,21 +19,10 @@ object StringUtils {
      * 判断字符串是不是英文
      */
     @JvmStatic
-    fun isEnglishWord(str: String?): Boolean {
-        val pattern = Pattern.compile("[a-zA-Z ]*")
-        return pattern.matcher(str.toString()).matches()
-    }
-
-    @JvmStatic
     fun isNumber(str: String?): Boolean {
         if(str.isNullOrBlank())return false
         val pattern = Pattern.compile("^[+-]?\\d*(\\.\\d*)?\$")
         return pattern.matcher(str).matches()
-    }
-
-    fun isChineseEnd(input: String): Boolean {
-        val chineseEndPattern = "[\\u4e00-\\u9fff]\$".toRegex()
-        return chineseEndPattern.find(input) != null
     }
 
     // 标点全角半角关系
@@ -50,8 +39,6 @@ object StringUtils {
         .toChar()
     const val DBC_PERIOD = 65377 // 半角句号
         .toChar()
-    const val ASCII_START = 30.toChar()
-    const val ASCII_END = 126.toChar()
     const val UNICODE_START = 65278.toChar()
     const val UNICODE_END = 65374.toChar()
     const val DBC_SBC_STEP = 65248 // 全角半角转换间隔

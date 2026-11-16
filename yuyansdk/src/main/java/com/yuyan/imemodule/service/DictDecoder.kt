@@ -36,6 +36,7 @@ object DictDecoder {
         justCommittedAssociateWord = false
         activeCandidate = 0
         activeCandidateBar = 0
+        RimeEngine.reset()
         updateCandidatesValue(emptyList())
     }
 
@@ -59,9 +60,8 @@ object DictDecoder {
 
     /**
      * 选择拼音
-     * @param position 选择的position
      */
-    fun selectPrefix(position: Int) {
+    fun selectPrefix() {
         activeCandidate = 0
         activeCandidateBar = 0
     }
@@ -79,6 +79,9 @@ object DictDecoder {
 
     val composingStrForDisplay: String   //获取显示的拼音字符串/
         get() = RimeEngine.showComposition
+
+    val uncommittedComposition: String
+        get() = RimeEngine.uncommittedComposition
 
     val composingStrForCommit: String   // 获取输入的拼音字符串
         get() = RimeEngine.showComposition.replace("'", "").ifEmpty { getCandidate(0)?.text?:""}
@@ -124,9 +127,8 @@ object DictDecoder {
                 if (candId >= 0 && candId in currentList.indices) InputDispatcher.getWordSelectedWord(realRimeIndex)
 
                 val newCandidates = RimeEngine.showCandidates
-                candidate = if (newCandidates.isNotEmpty()) RimeEngine.preCommitText
-                else if (candId in currentList.indices) RimeEngine.preCommitText.ifEmpty { currentList[candId].text }
-                else ""
+                val clickedText = if (candId in currentList.indices) currentList[candId].text else ""
+                candidate = RimeEngine.preCommitText.ifEmpty { clickedText }
 
                 if (newCandidates.isNotEmpty()) {
                     updateDecodingCandidate()
@@ -196,7 +198,7 @@ object DictDecoder {
     /**
      * 根据输入的字符查询候选词
      */
-    fun getAssociateWord(words: String) {
+    fun getAssociateWord() {
         isAssociate = true
     }
 }

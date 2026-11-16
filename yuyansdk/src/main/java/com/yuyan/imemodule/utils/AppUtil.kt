@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.IdRes
@@ -44,9 +43,6 @@ object AppUtil {
 
 
 
-    fun launchSettingsToInput(context: Context) =
-        launchMainToDest(context, R.id.inputSettingsFragment)
-
     fun launchSettingsToTheme(context: Context, initialTab: Int = 0) =
         launchMainToDest(context, R.id.themeFragment, Bundle().apply { putInt("initial_tab", initialTab) })
 
@@ -55,21 +51,6 @@ object AppUtil {
 
     fun launchSettingsToPrefix(context: Context, arguments: Bundle? = null) =
         launchMainToDest(context, R.id.sidebarSymbolFragment, arguments)
-
-    fun launchMarketforYuyan(context: Context){
-        val packageName = Launcher.instance.context.packageName
-        try {
-            val uri = Uri.parse("market://details?id=$packageName")
-            val intent = Intent(Intent.ACTION_VIEW, uri)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            // 如果设备没有安装应用市场，使用Google Play的网页版链接
-            val webMarketUrl = "https://play.google.com/store/apps/details?id=$packageName"
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webMarketUrl))
-            context.startActivity(webIntent)
-        }
-    }
 
     fun exit() {
         exitProcess(0)

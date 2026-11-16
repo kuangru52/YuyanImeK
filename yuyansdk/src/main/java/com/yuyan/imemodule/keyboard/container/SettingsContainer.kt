@@ -79,20 +79,24 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         if (funItems.none { it.skbMenuMode == SkbMenuMode.Custom }) {
             menuSkbFunsPreset[SkbMenuMode.Custom]?.let { funItems.add(it) }
         }
+        if (funItems.none { it.skbMenuMode == SkbMenuMode.VoiceInput }) {
+            menuSkbFunsPreset[SkbMenuMode.VoiceInput]?.let { funItems.add(it) }
+        }
 
-        // 严格按照用户指定的 1-10 顺序列队重排！
+        // 严格按照用户指定的顺序列队重排！
         val preferredOrder = listOf(
             SkbMenuMode.Phrases,          // 1. 常用语
             SkbMenuMode.Settings,         // 2. 设置
             SkbMenuMode.KeyboardHeight,   // 3. 键盘调节
-            SkbMenuMode.Theme,            // 4. 主题皮肤
-            SkbMenuMode.OneHanded,        // 5. 单手模式
-            SkbMenuMode.Feedback,         // 6. 按键效果
-            SkbMenuMode.Mnemonic,         // 7. 双拼提示
-            SkbMenuMode.FloatKeyboard,    // 8. 悬浮键盘
-            SkbMenuMode.NumberRow,        // 9. 数字行
-            SkbMenuMode.JianFan,          // 10. 繁体输入
-            SkbMenuMode.Custom,           // 11. 定制工具栏
+            SkbMenuMode.VoiceInput,       // 4. 语音输入
+            SkbMenuMode.Theme,            // 5. 主题皮肤
+            SkbMenuMode.OneHanded,        // 6. 单手模式
+            SkbMenuMode.Feedback,         // 7. 按键效果
+            SkbMenuMode.Mnemonic,         // 8. 双拼提示
+            SkbMenuMode.FloatKeyboard,    // 9. 悬浮键盘
+            SkbMenuMode.NumberRow,        // 10. 数字行
+            SkbMenuMode.JianFan,          // 11. 繁体输入
+            SkbMenuMode.Custom,           // 12. 定制工具栏
         )
         funItems.sortBy { item ->
             val idx = preferredOrder.indexOf(item.skbMenuMode)

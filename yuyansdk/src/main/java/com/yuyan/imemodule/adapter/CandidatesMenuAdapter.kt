@@ -140,6 +140,7 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             SkbMenuMode.PinyinStroke -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_STROKE
             SkbMenuMode.LockClipBoard -> CustomConstant.lockClipBoardEnable
             SkbMenuMode.TextEdit -> InputModeSwitcher.isTextEditSkb
+            SkbMenuMode.VoiceInput -> KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true
             else -> false
         }
         return result

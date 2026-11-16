@@ -108,7 +108,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 addPreference(
                     "下载首选模型：X-ASR 中英文+标点模型",
                     "点击直接下载 X-ASR 离线语音模型包 (.tar.bz2，133.9MB，中英文混合+自动标点)",
-                    R.drawable.ic_jump_arrow
+                    R.drawable.ic_download_arrow
                 ) {
                     try {
                         val url = "https://www.modelscope.cn/models/adaada88/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8/resolve/master/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"

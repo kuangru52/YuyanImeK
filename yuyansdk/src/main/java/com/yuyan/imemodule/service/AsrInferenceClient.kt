@@ -12,9 +12,6 @@ import java.util.concurrent.TimeUnit
 
 class AsrInferenceClient(private val context: Context) {
 
-    companion object {
-        private const val TAG = "AsrInferenceClient"
-    }
 
     interface AsrCallback {
         fun onPartialResult(text: String)
@@ -137,12 +134,6 @@ class AsrInferenceClient(private val context: Context) {
     suspend fun releaseAsr() {
         try {
             requireService().releaseAsr()
-        } catch (_: Exception) {}
-    }
-
-    suspend fun setKeepModelAlive(keepAlive: Boolean) {
-        try {
-            requireService().setKeepModelAlive(keepAlive)
         } catch (_: Exception) {}
     }
 }

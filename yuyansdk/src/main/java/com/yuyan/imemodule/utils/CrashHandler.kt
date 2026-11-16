@@ -9,7 +9,6 @@ import java.util.*
 import java.lang.reflect.Field
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import kotlin.system.exitProcess
 
 class CrashHandler private constructor() : Thread.UncaughtExceptionHandler {
 

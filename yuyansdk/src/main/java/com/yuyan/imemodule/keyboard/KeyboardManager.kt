@@ -5,7 +5,6 @@ import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.keyboard.container.BaseContainer
 import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
-import com.yuyan.imemodule.keyboard.container.InputBaseContainer
 import com.yuyan.imemodule.keyboard.container.InputViewParent
 import com.yuyan.imemodule.keyboard.container.QwertyContainer
 import com.yuyan.imemodule.keyboard.container.SettingsContainer
@@ -117,9 +116,6 @@ class KeyboardManager {
             mInputView.updateTheme()
         }
     }
-
-    val isInputKeyboard: Boolean
-        get() = currentContainer is InputBaseContainer || currentContainer is com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
 
     companion object {
         @JvmStatic

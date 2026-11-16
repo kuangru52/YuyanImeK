@@ -145,19 +145,20 @@ abstract class DataBaseKT : RoomDatabase() {
                         SkbFun(name = SkbMenuMode.Phrases.name, isKeep = 0, position = 0),          // 1. 常用语
                         SkbFun(name = SkbMenuMode.Settings.name, isKeep = 0, position = 1),         // 2. 设置
                         SkbFun(name = SkbMenuMode.KeyboardHeight.name, isKeep = 0, position = 2),   // 3. 键盘调节
-                        SkbFun(name = SkbMenuMode.Custom.name, isKeep = 0, position = 3),           // 4. 主题皮肤
-                        SkbFun(name = SkbMenuMode.OneHanded.name, isKeep = 0, position = 4),         // 5. 单手模式
-                        SkbFun(name = SkbMenuMode.Feedback.name, isKeep = 0, position = 5),          // 6. 按键效果
-                        SkbFun(name = SkbMenuMode.Mnemonic.name, isKeep = 0, position = 6),          // 7. 双拼提示
-                        SkbFun(name = SkbMenuMode.FloatKeyboard.name, isKeep = 0, position = 7),    // 8. 悬浮键盘
-                        SkbFun(name = SkbMenuMode.NumberRow.name, isKeep = 0, position = 8),        // 9. 数字行
-                        SkbFun(name = SkbMenuMode.JianFan.name, isKeep = 0, position = 9),          // 10. 繁体输入
-                        SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 0, position = 10),
-                        SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 0, position = 11),
-                        SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 0, position = 12),
-                        SkbFun(name = SkbMenuMode.DarkTheme.name, isKeep = 0, position = 13),
-                        SkbFun(name = SkbMenuMode.FlowerTypeface.name, isKeep = 0, position = 14),
-                        SkbFun(name = SkbMenuMode.TextEdit.name, isKeep = 0, position = 15),
+                        SkbFun(name = SkbMenuMode.VoiceInput.name, isKeep = 0, position = 3),       // 4. 语音输入
+                        SkbFun(name = SkbMenuMode.Custom.name, isKeep = 0, position = 4),           // 5. 主题皮肤
+                        SkbFun(name = SkbMenuMode.OneHanded.name, isKeep = 0, position = 5),         // 6. 单手模式
+                        SkbFun(name = SkbMenuMode.Feedback.name, isKeep = 0, position = 6),          // 7. 按键效果
+                        SkbFun(name = SkbMenuMode.Mnemonic.name, isKeep = 0, position = 7),          // 8. 双拼提示
+                        SkbFun(name = SkbMenuMode.FloatKeyboard.name, isKeep = 0, position = 8),    // 9. 悬浮键盘
+                        SkbFun(name = SkbMenuMode.NumberRow.name, isKeep = 0, position = 9),        // 10. 数字行
+                        SkbFun(name = SkbMenuMode.JianFan.name, isKeep = 0, position = 10),         // 11. 繁体输入
+                        SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 0, position = 11),
+                        SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 0, position = 12),
+                        SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 0, position = 13),
+                        SkbFun(name = SkbMenuMode.DarkTheme.name, isKeep = 0, position = 14),
+                        SkbFun(name = SkbMenuMode.FlowerTypeface.name, isKeep = 0, position = 15),
+                        SkbFun(name = SkbMenuMode.TextEdit.name, isKeep = 0, position = 16),
                     )
                     instance.skbFunDao().insertAll(skbFuns)
                 } else {

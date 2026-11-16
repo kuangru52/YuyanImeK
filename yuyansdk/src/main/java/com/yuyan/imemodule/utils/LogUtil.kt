@@ -14,9 +14,6 @@ object LogUtil {
     private val LOGW = DEBUG
     private val LOGE = DEBUG
     private val BASE_TAG = LogUtil::class.java.getSimpleName()
-    fun setOpenLog(isOpen: Boolean) {
-        DEBUG = isOpen
-    }
 
     fun v(TAG: String, method: String, msg: String) {
         if (LOGV) {

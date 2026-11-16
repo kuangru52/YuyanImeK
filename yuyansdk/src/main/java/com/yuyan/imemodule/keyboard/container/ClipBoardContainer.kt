@@ -2,11 +2,9 @@ package com.yuyan.imemodule.keyboard.container
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,11 +19,9 @@ import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.keyboard.KeyboardManager
-import com.yuyan.imemodule.libs.recyclerview.SwipeMenu
 import com.yuyan.imemodule.libs.recyclerview.SwipeMenuBridge
 import com.yuyan.imemodule.libs.recyclerview.SwipeMenuItem
 import com.yuyan.imemodule.libs.recyclerview.SwipeRecyclerView
-import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import splitties.dimensions.dp
@@ -36,9 +32,8 @@ import splitties.views.textResource
  */
 @SuppressLint("ViewConstructor")
 class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer(context, inputView) {
-    private val mPaint : Paint = Paint() // 测量字符串长度
     private val mRVSymbolsView: SwipeRecyclerView = SwipeRecyclerView(context)
-    private var mTVLable: TextView? = null
+    private var mTVLabel: TextView? = null
     private var itemMode: SkbMenuMode = SkbMenuMode.ClipBoard
     private lateinit var innerRoot: LinearLayout
     private lateinit var tabLayout: RelativeLayout
@@ -53,7 +48,6 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
     private var currentAdapter: ClipBoardAdapter? = null
 
     init {
-        mPaint.textSize = dp(22f)
         initView(context)
     }
 
@@ -106,7 +100,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
 
         // 2. 常用语右侧 +号按钮 (添加常用语)
         btnAddPhrases = ImageView(context).apply {
-            id = View.generateViewId()
+            id = generateViewId()
             setImageResource(R.drawable.ic_menu_plus)
             setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = RelativeLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -115,7 +109,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                 marginEnd = dp(4)
             }
             drawable?.setTint(textColor)
-            visibility = View.GONE // 默认隐藏，仅在【常用语】选项卡下且非多选模式时显示
+            visibility = GONE // 默认隐藏，仅在【常用语】选项卡下且非多选模式时显示
             setOnClickListener {
                 inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases)
             }
@@ -125,7 +119,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         multiSelectTopContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+            visibility = GONE
             layoutParams = RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
                 addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
                 addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
@@ -142,10 +136,10 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                     if (adapter.selectedPositions.size == adapter.itemCount) {
                         adapter.selectedPositions.clear()
                     } else {
-                        for (i in 0 until adapter.itemCount) adapter.selectedPositions.add(i)
+                        adapter.selectedPositions.addAll(0 until adapter.itemCount)
                     }
                     adapter.onMultiSelectModeChanged?.invoke(true, adapter.selectedPositions.size)
-                    adapter.notifyDataSetChanged()
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
                 }
             }
         }
@@ -197,7 +191,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         innerRoot.addView(tabLayout, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // 下方剪贴板/常用语条目 RecyclerView
-        mTVLable = TextView(context).apply {
+        mTVLabel = TextView(context).apply {
             textResource = R.string.clipboard_empty_ltip
             gravity = Gravity.CENTER
             setTextColor(activeTheme.keyTextColor)
@@ -220,9 +214,10 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
     /**
      * 显示剪贴板或常用语视图
      */
+    @SuppressLint("NotifyDataSetChanged", "SetTextI18n")
     fun showClipBoardView(item: SkbMenuMode) {
         itemMode = item
-        
+
         // 更新顶部标签卡片高亮样式
         val activeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -240,7 +235,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             tabPhrases.background = null
             tabPhrases.setTextColor(normalColor)
             tabPhrases.typeface = Typeface.DEFAULT
-            btnAddPhrases.visibility = View.GONE
+            btnAddPhrases.visibility = GONE
         } else {
             tabPhrases.background = activeBg
             tabPhrases.setTextColor(activeColor)
@@ -248,53 +243,48 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             tabClipboard.background = null
             tabClipboard.setTextColor(normalColor)
             tabClipboard.typeface = Typeface.DEFAULT
-            btnAddPhrases.visibility = View.VISIBLE
+            btnAddPhrases.visibility = VISIBLE
         }
 
         mRVSymbolsView.setHasFixedSize(true)
-        val copyContents : MutableList<Clipboard> =
-            if(itemMode == SkbMenuMode.ClipBoard) {
-                DataBaseKT.instance.clipboardDao().getAll().toMutableList()
-            } else {
-                DataBaseKT.instance.quickPhraseDao().getAll().map { line -> Clipboard(line.content) }.toMutableList()
-            }
-        val manager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
-        mRVSymbolsView.setLayoutManager(manager)
-        val viewParent = mTVLable?.parent
-        if (viewParent != null) {
-            (viewParent as ViewGroup).removeView(mTVLable)
+        val copyContents = if (itemMode == SkbMenuMode.ClipBoard) {
+            DataBaseKT.instance.clipboardDao().getAll().toMutableList()
+        } else {
+            DataBaseKT.instance.quickPhraseDao().getAll().map { line -> Clipboard(line.content) }.toMutableList()
         }
-        if(copyContents.isEmpty()){
+        val manager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+        mRVSymbolsView.layoutManager = manager
+        (mTVLabel?.parent as? ViewGroup)?.removeView(mTVLabel)
+        if (copyContents.isEmpty()) {
             rootLayoutAddEmptyView()
         }
         val adapter = ClipBoardAdapter(context, copyContents).apply {
             onItemClickListener = { pos ->
                 inputView.commitClipboardText(copyContents[pos].content)
-                if(!CustomConstant.lockClipBoardEnable) KeyboardManager.instance.switchKeyboard()
+                if (!CustomConstant.lockClipBoardEnable) KeyboardManager.instance.switchKeyboard()
             }
             onMultiSelectModeChanged = { active, count ->
                 if (active) {
-                    btnAddPhrases.visibility = View.GONE
-                    multiSelectTopContainer.visibility = View.VISIBLE
+                    btnAddPhrases.visibility = GONE
+                    multiSelectTopContainer.visibility = VISIBLE
                 } else {
-                    btnAddPhrases.visibility = if (itemMode == SkbMenuMode.Phrases) View.VISIBLE else View.GONE
-                    multiSelectTopContainer.visibility = View.GONE
+                    btnAddPhrases.visibility = if (itemMode == SkbMenuMode.Phrases) VISIBLE else GONE
+                    multiSelectTopContainer.visibility = GONE
                 }
                 btnDeleteSelected.text = "删除($count)"
                 btnSelectAll.text = if (selectedPositions.size == itemCount && itemCount > 0) "取消全选" else "全选"
             }
         }
         currentAdapter = adapter
-        mRVSymbolsView.setAdapter(null)
-        mRVSymbolsView.setSwipeMenuCreator{ _: SwipeMenu, rightMenu: SwipeMenu, position: Int ->
-            val topItem = SwipeMenuItem(mContext).apply {
-                setImage(if(itemMode == SkbMenuMode.ClipBoard) {
-                    if(copyContents[position].isKeep == 1)R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32 }
-                else R.drawable.ic_menu_edit)
+        mRVSymbolsView.setSwipeMenuCreator { _, rightMenu, position ->
+            val topItem = SwipeMenuItem(context).apply {
+                setImage(if (itemMode == SkbMenuMode.ClipBoard) {
+                    if (copyContents[position].isKeep == 1) R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32
+                } else R.drawable.ic_menu_edit)
                 image.setTint(activeTheme.keyTextColor)
             }
             rightMenu.addMenuItem(topItem)
-            val deleteItem = SwipeMenuItem(mContext).apply {
+            val deleteItem = SwipeMenuItem(context).apply {
                 setImage(R.drawable.ic_menu_delete)
                 image.setTint(activeTheme.keyTextColor)
             }
@@ -302,8 +292,8 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         }
         mRVSymbolsView.setOnItemMenuClickListener { menuBridge: SwipeMenuBridge, position: Int ->
             menuBridge.closeMenu()
-            if(itemMode == SkbMenuMode.ClipBoard){
-                if(menuBridge.position == 0) {
+            if (itemMode == SkbMenuMode.ClipBoard) {
+                if (menuBridge.position == 0) {
                     val data: Clipboard = copyContents[position]
                     data.isKeep = 1 - data.isKeep
                     DataBaseKT.instance.clipboardDao().update(data)
@@ -320,26 +310,21 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                 }
             } else {
                 val content = copyContents[position].content
-                if(menuBridge.position == 0) {
+                if (menuBridge.position == 0) {
                     inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, DataBaseKT.instance.quickPhraseDao().queryByContent(content))
-                } else if(menuBridge.position == 1){
+                } else if (menuBridge.position == 1) {
                     DataBaseKT.instance.quickPhraseDao().deleteByContent(content)
                     showClipBoardView(SkbMenuMode.Phrases)
                 }
             }
         }
-        mRVSymbolsView.setAdapter(adapter)
+        mRVSymbolsView.adapter = adapter
     }
 
     private fun rootLayoutAddEmptyView() {
-        val viewParent = mTVLable?.parent
-        if (viewParent != null) {
-            (viewParent as ViewGroup).removeView(mTVLable)
-        }
-        innerRoot.addView(mTVLable, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        (mTVLabel?.parent as? ViewGroup)?.removeView(mTVLabel)
+        innerRoot.addView(mTVLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
     }
 
-    fun getMenuMode(): SkbMenuMode {
-       return itemMode
-    }
+    fun getMenuMode(): SkbMenuMode = itemMode
 }

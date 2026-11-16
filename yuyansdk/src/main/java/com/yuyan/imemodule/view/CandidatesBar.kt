@@ -527,8 +527,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
     fun showCandidates() {
         val composingText = DictDecoder.composingStrForDisplay
         val isInputBoxDisplay = AppPrefs.getInstance().keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX
+        val isSpaceVoice = (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.inputView?.imeService?.isSpaceVoiceActive == true
         if (::mComposingTagContainer.isInitialized) {
-            if (!isInputBoxDisplay && composingText.isNotBlank()) {
+            if (isSpaceVoice) {
+                mComposingTagContainer.visibility = VISIBLE
+            } else if (!isInputBoxDisplay && composingText.isNotBlank()) {
                 mComposingView.text = composingText
                 mComposingView.typeface = android.graphics.Typeface.DEFAULT
                 mComposingTagContainer.visibility = VISIBLE

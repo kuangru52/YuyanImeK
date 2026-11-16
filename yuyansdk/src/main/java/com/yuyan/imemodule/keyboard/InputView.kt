@@ -35,7 +35,6 @@ import com.yuyan.imemodule.data.emojicon.EmojiconData.SymbolPreset
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.Clipboard
-import com.yuyan.imemodule.database.entry.Phrase
 import com.yuyan.imemodule.entity.StringQueue
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.utils.getEffectiveUnicodeChar
@@ -207,23 +206,30 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             mComposingView.text = text
             mComposingTagContainer.visibility = VISIBLE
             updateComposingTagTheme()
-        } else {
+        } else if (!imeService.isSpaceVoiceActive) {
             mComposingTagContainer.visibility = GONE
         }
     }
 
     fun hideComposingTag() {
+        if (imeService.isSpaceVoiceActive) return
         mComposingTagContainer.visibility = GONE
     }
 
     override fun onCandidateChanged() {
         updateCandidateBar()
+        if (imeService.isSpaceVoiceActive) {
+            val text = if (mComposingView.text.isNotBlank()) mComposingView.text.toString() else "正在倾听..."
+            showComposingTag(text)
+            return
+        }
         val composingText = DictDecoder.composingStrForDisplay
         val isInputBoxDisplay = appPrefs.keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX
         if (isInputBoxDisplay) {
             mComposingTagContainer.visibility = GONE
-            if (composingText.isNotBlank()) {
-                setComposingText(composingText)
+            val textToComposing = if (DictDecoder.isCandidatesEmpty) "" else DictDecoder.composingStrForDisplay
+            if (textToComposing.isNotBlank()) {
+                setComposingText(textToComposing)
             } else {
                 setComposingText("")
             }
@@ -906,7 +912,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 InputDispatcher.inputKeyCode(event)
                 val rimeCommitAfter = com.yuyan.inputmethod.RimeEngine.preCommitText
                 updateCandidate()
-                if (rimeCommitAfter.isNotEmpty() && rimeCommitAfter != rimeCommitBefore) {
+                if (rimeCommitAfter.isNotEmpty() && rimeCommitAfter != rimeCommitBefore && DictDecoder.isCandidatesEmpty) {
                     commitText(rimeCommitAfter)
                 }
                 true
@@ -938,16 +944,26 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             resetToIdleState()
         } else {
             val choice = DictDecoder.chooseDecodingCandidate(candId)
+            if (choice.isNotEmpty()) {
+                commitDecInfoText(choice)
+            }
             if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
                 KeyboardManager.instance.switchKeyboard()
                 (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
-                commitDecInfoText(choice)
-            } else {
-                if (!DictDecoder.isCandidatesEmpty) {
-                    (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
-                    if (InputModeSwitcher.isEnglish) setComposingText(DictDecoder.composingStrForCommit)
-                } else {
+                if (DictDecoder.isCandidatesEmpty) {
                     resetToIdleState()
+                }
+            } else {
+                (KeyboardManager.instance.currentContainer as? T9TextContainer)?.updateSymbolListView()
+                if (InputModeSwitcher.isEnglish) {
+                    setComposingText(DictDecoder.composingStrForCommit)
+                } else if (appPrefs.keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX) {
+                    val remaining = DictDecoder.uncommittedComposition
+                    if (remaining.isNotBlank()) {
+                        setComposingText(remaining)
+                    } else {
+                        setComposingText("")
+                    }
                 }
             }
         }

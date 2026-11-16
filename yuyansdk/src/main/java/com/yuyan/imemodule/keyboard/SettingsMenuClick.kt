@@ -11,7 +11,6 @@ import com.yuyan.imemodule.prefs.behavior.SymbolMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.utils.AppUtil
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
-import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
 import com.yuyan.imemodule.keyboard.container.InputBaseContainer
 import com.yuyan.imemodule.keyboard.container.SettingsContainer
@@ -19,7 +18,9 @@ import com.yuyan.imemodule.keyboard.container.SymbolContainer
 import com.yuyan.imemodule.service.InputDispatcher
 
 fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
-    inputView.imeService.stopSpaceVoiceRecognition(abandon = true)
+    if (skbMenuMode != SkbMenuMode.VoiceInput) {
+        inputView.imeService.stopSpaceVoiceRecognition(abandon = true)
+    }
     when (skbMenuMode) {
         SkbMenuMode.Emojicon, SkbMenuMode.Emoticon -> {
             val symbolType = if(skbMenuMode == SkbMenuMode.Emoticon) SymbolMode.Emoticon else SymbolMode.Emojicon
@@ -44,9 +45,15 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             }
         }
         SkbMenuMode.VoiceInput -> {
-            InputModeSwitcher.switchModeForSetting(Pair(InputModeSwitcher.MASK_SKB_LAYOUT_VOICE, CustomConstant.SCHEMA_ZH_T9))
-            KeyboardManager.instance.switchKeyboard()
-            inputView.resetToIdleState()
+            val isSettings = KeyboardManager.instance.currentContainer is SettingsContainer
+            if (isSettings) {
+                KeyboardManager.instance.switchKeyboardToMain()
+            }
+            if (inputView.imeService.isSpaceVoiceActive) {
+                inputView.imeService.stopSpaceVoiceRecognition()
+            } else {
+                inputView.imeService.startSpaceVoiceRecognition()
+            }
         }
         SkbMenuMode.KeyboardHeight -> {
             KeyboardManager.instance.switchKeyboard()

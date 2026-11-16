@@ -262,6 +262,18 @@ object RimeEngine {
         return pinyins
     }
 
+    val uncommittedComposition: String
+        get() {
+            if (isFinish()) return ""
+            val comp = Rime.composition ?: return ""
+            val preedit = comp.preedit ?: return ""
+            if (preedit.isEmpty()) return ""
+            val selStart = comp.selStart.coerceIn(0, preedit.length)
+            val remaining = preedit.substring(selStart)
+            val idx = remaining.indexOfFirst { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' || it == ';' || it in '0'..'9' }
+            return if (idx >= 0) remaining.substring(idx) else ""
+        }
+
     private fun getCurrentComposition(candidates: List<CandidateListItem>): String {
         val composition = Rime.compositionText
         val rimeSchema = Rime.getCurrentRimeSchema()

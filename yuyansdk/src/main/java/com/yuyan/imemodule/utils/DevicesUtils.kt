@@ -32,15 +32,6 @@ object DevicesUtils {
         return if (scale > 0f) px / scale else px.toFloat()
     }
 
-    /**
-     * 根据手机的分辨率从 px(像素) 的单位 转成为 dp
-     */
-	@JvmStatic
-	fun px2dip(pxValue: Int): Float {
-        val scale = Launcher.instance.context.resources.displayMetrics.density
-        return pxValue / scale + 0.5f
-    }
-
     @JvmStatic
     fun sp2px(sp: Int): Int {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), Launcher.instance.context.resources.displayMetrics).toInt()

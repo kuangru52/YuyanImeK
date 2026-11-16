@@ -31,7 +31,6 @@ import com.yuyan.imemodule.utils.StringUtils
 import com.yuyan.imemodule.utils.isDarkMode
 import com.yuyan.imemodule.view.preference.ManagedPreference
 import splitties.bitflags.hasFlag
-import splitties.dimensions.dp
 
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -225,9 +224,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 if (isSpaceVoiceActive) {
                     val inputViewInstance = mInputView as? InputView
                     when (state.voiceRecognitionState) {
-                        com.yuyan.imemodule.speech.RecognitionState.LISTENING -> inputViewInstance?.showComposingTag("正在倾听...")
                         com.yuyan.imemodule.speech.RecognitionState.PROCESSING -> inputViewInstance?.showComposingTag("正在识别...")
-                        else -> inputViewInstance?.hideComposingTag()
+                        else -> inputViewInstance?.showComposingTag("正在倾听...")
                     }
                 }
             },
@@ -261,6 +259,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = false)
             com.yuyan.imemodule.utils.DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
             spaceVoiceRecognitionHandler.startRecognition()
+            (mInputView as? InputView)?.updateCandidateBar()
         } else {
             android.widget.Toast.makeText(this@ImeService, "语音输入需要麦克风权限，请允许录音权限", android.widget.Toast.LENGTH_LONG).show()
             com.hjq.permissions.XXPermissions.with(this)
@@ -272,6 +271,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = false)
                             com.yuyan.imemodule.utils.DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
                             spaceVoiceRecognitionHandler.startRecognition()
+                            (mInputView as? InputView)?.updateCandidateBar()
                         }
                     }
 
@@ -519,7 +519,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             spannable.setSpan(android.text.style.UnderlineSpan(), 0, text.length, flag)
             ic.setComposingText(spannable, 1)
         } else {
-            ic.finishComposingText()
+            ic.setComposingText("", 1)
         }
     }
 
