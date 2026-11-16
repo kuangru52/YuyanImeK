@@ -1314,7 +1314,7 @@ class CustomThemeActivity : AppCompatActivity() {
             scaleX = scaleRatio
             scaleY = scaleRatio
             isInteractiveMode = false
-            elevation = dp(4f)
+            elevation = 0f
             onKeySelectedListener = { key ->
                 handleKeySelectionInEditMode(key)
             }

@@ -158,12 +158,24 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         val theme = currentTheme ?: ThemeManager.activeTheme
         val radiusPx = dp(radiusDp).toFloat()
 
+        this.elevation = 0f
         this.clipToOutline = true
         this.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
                 val w = if (view.width > 0) view.width else instance.skbWidth
                 val h = if (view.height > 0) view.height else instance.skbHeight + instance.heightForCandidatesArea + dp(12)
                 outline.setRoundRect(0, 0, w, h, radiusPx)
+            }
+        }
+
+        dimOverlayView?.let { dimView ->
+            dimView.clipToOutline = true
+            dimView.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    val w = if (view.width > 0) view.width else instance.skbWidth
+                    val h = if (view.height > 0) view.height else instance.skbHeight + instance.heightForCandidatesArea + dp(12)
+                    outline.setRoundRect(0, 0, w, h, radiusPx)
+                }
             }
         }
 
