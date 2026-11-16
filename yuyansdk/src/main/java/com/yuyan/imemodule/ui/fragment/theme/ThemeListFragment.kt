@@ -23,7 +23,6 @@ import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.view.widget.applyNavBarInsetsBottomPadding
 import kotlinx.coroutines.launch
 import splitties.dimensions.dp
-import splitties.resources.styledDrawable
 
 class ThemeListFragment : Fragment() {
 
@@ -250,21 +249,10 @@ class ThemeListFragment : Fragment() {
 
     private fun selectTheme(theme: Theme) {
         if (followSystemDayNightTheme) {
-            val ctx = requireContext()
-            val dialog = AlertDialog.Builder(ctx)
-                .setIcon(ctx.styledDrawable(android.R.attr.alertDialogIcon))
-                .setTitle(R.string.configure)
-                .setMessage(R.string.theme_message_follow_system_day_night_mode_enabled)
-                .setPositiveButton(R.string.disable_it) { _, _ ->
-                    followSystemDayNightTheme = false
-                    lifecycleScope.launch {
-                        ThemeManager.setNormalModeTheme(theme)
-                        updateSelectedThemes()
-                    }
-                }
-                .create()
-            com.yuyan.imemodule.utils.DialogStyleUtils.styleDialog(dialog, ctx)
-            dialog.show()
+            lifecycleScope.launch {
+                ThemeManager.setDayNightModeTheme(theme)
+                updateSelectedThemes()
+            }
             return
         }
         ThemeManager.setNormalModeTheme(theme)

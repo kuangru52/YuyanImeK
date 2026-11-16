@@ -100,12 +100,17 @@ object ThemeManager {
     }
 
     fun setNormalModeTheme(theme: Theme) {
-        // `normalModeTheme.setValue(theme)` would trigger `onThemePrefsChange` listener,
-        // which calls `fireChange()`.
-        // `activateTheme`'s setter would also trigger `fireChange()` when theme actually changes.
-        // write to backing property directly to avoid unnecessary `fireChange()`
         _activeTheme = theme
         prefs.normalModeTheme.setValue(theme)
+    }
+
+    fun setDayNightModeTheme(theme: Theme, isDark: Boolean = isDarkMode) {
+        _activeTheme = theme
+        if (isDark) {
+            prefs.darkModeTheme.setValue(theme)
+        } else {
+            prefs.lightModeTheme.setValue(theme)
+        }
     }
 
     private fun evaluateActiveTheme(): Theme {
