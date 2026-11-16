@@ -308,6 +308,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mLlKeyboardBottomHolder.layoutParams.width = env.skbWidth
         mInputKeyboardContainer.layoutParams.width = env.inputAreaWidth
         if (env.keyboardModeFloat) {
+            mLlKeyboardBottomHolder.orientation = LinearLayout.HORIZONTAL
             val isLand = env.isLandscape
             val internal = appPrefs.internal
             mBottomPaddingKey = if (isLand) internal.keyboardBottomPaddingLandscapeFloat else internal.keyboardBottomPaddingFloat
@@ -325,18 +326,39 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val moveHeight = env.heightForKeyboardMove.coerceAtLeast(dp(40))
             mLlKeyboardBottomHolder.minimumHeight = moveHeight
 
+            val iconColor = if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)) 0xB0FFFFFF.toInt() else 0x90000000.toInt()
+
             val mIvKeyboardMove = ImageView(context).apply {
                 setImageResource(R.drawable.ic_horizontal_line)
-                setColorFilter(if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)) 0xB0FFFFFF.toInt() else 0x90000000.toInt())
+                setColorFilter(iconColor)
                 isClickable = true
                 isEnabled = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(20), dp(10), dp(20), dp(10))
-                layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, moveHeight).apply {
-                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(dp(40), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, moveHeight, 1f)
+            }
+
+            val mIvKeyboardExitFloat = ImageView(context).apply {
+                setImageResource(R.drawable.ic_arrow_left_right)
+                setColorFilter(iconColor)
+                isClickable = true
+                isEnabled = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(10), dp(10), dp(20), dp(10))
+                layoutParams = LinearLayout.LayoutParams(moveHeight, moveHeight)
+                setOnClickListener {
+                    DevicesUtils.tryPlayKeyDown()
+                    DevicesUtils.tryVibrate(this@InputView)
+                    EnvironmentSingleton.instance.keyboardModeFloat = false
+                    EnvironmentSingleton.instance.initData()
+                    KeyboardLoaderUtil.instance.clearKeyboardMap()
+                    KeyboardManager.instance.clearKeyboard()
+                    KeyboardManager.instance.switchKeyboard()
                 }
             }
+
             mLlKeyboardBottomHolder.addView(mIvKeyboardMove)
+            mLlKeyboardBottomHolder.addView(mIvKeyboardExitFloat)
             mIvKeyboardMove.setOnTouchListener { v, event -> onMoveKeyboardEvent(v, event) }
         } else {
             mSkbRoot.translationX = 0f
