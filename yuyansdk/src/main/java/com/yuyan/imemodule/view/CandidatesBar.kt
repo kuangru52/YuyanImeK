@@ -17,6 +17,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -868,7 +869,13 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         view.background = null
         val drawable = view.drawable?.mutate()
         if (drawable != null) {
-            androidx.core.graphics.drawable.DrawableCompat.setTint(drawable, accentColor)
+            val luminance = (0.299 * Color.red(accentColor) + 0.587 * Color.green(accentColor) + 0.114 * Color.blue(accentColor)) / 255.0
+            val effectiveColor = if (luminance > 0.85 || accentColor == Color.WHITE) {
+                0xff10B981.toInt()
+            } else {
+                accentColor
+            }
+            androidx.core.graphics.drawable.DrawableCompat.setTint(drawable, effectiveColor)
         }
     }
 
