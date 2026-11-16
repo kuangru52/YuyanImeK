@@ -164,11 +164,11 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
             LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
         }
         mRVLeftPrefix.setLayoutManager(prefixLayoutManager)
-        if (mRVLeftPrefix.parent != null) {
-            val parent = mRVLeftPrefix.parent as ViewGroup
-            parent.removeView(mRVLeftPrefix)
+        if (mRVLeftPrefix.parent == null) {
+            addView(mRVLeftPrefix, prefixLayoutParams)
+        } else {
+            mRVLeftPrefix.layoutParams = prefixLayoutParams
         }
-        addView(mRVLeftPrefix, prefixLayoutParams)
         updateSymbolListView()
     }
 
