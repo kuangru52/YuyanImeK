@@ -308,7 +308,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mLlKeyboardBottomHolder.layoutParams.width = env.skbWidth
         mInputKeyboardContainer.layoutParams.width = env.inputAreaWidth
         if (env.keyboardModeFloat) {
-            mLlKeyboardBottomHolder.orientation = LinearLayout.HORIZONTAL
             val isLand = env.isLandscape
             val internal = appPrefs.internal
             mBottomPaddingKey = if (isLand) internal.keyboardBottomPaddingLandscapeFloat else internal.keyboardBottomPaddingFloat
@@ -326,39 +325,19 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val moveHeight = env.heightForKeyboardMove.coerceAtLeast(dp(40))
             mLlKeyboardBottomHolder.minimumHeight = moveHeight
 
-            val iconColor = if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)) 0xB0FFFFFF.toInt() else 0x90000000.toInt()
-
             val mIvKeyboardMove = ImageView(context).apply {
                 setImageResource(R.drawable.ic_horizontal_line)
-                setColorFilter(iconColor)
+                setColorFilter(if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)) 0xB0FFFFFF.toInt() else 0x90000000.toInt())
                 isClickable = true
                 isEnabled = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(20), dp(10), dp(20), dp(10))
-                layoutParams = LinearLayout.LayoutParams(0, moveHeight, 1f)
-            }
-
-            val mIvKeyboardExitFloat = ImageView(context).apply {
-                setImageResource(R.drawable.ic_arrow_left_right)
-                setColorFilter(iconColor)
-                isClickable = true
-                isEnabled = true
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(20), dp(10), dp(20), dp(10))
-                layoutParams = LinearLayout.LayoutParams(0, moveHeight, 1f)
-                setOnClickListener {
-                    DevicesUtils.tryPlayKeyDown()
-                    DevicesUtils.tryVibrate(this@InputView)
-                    EnvironmentSingleton.instance.keyboardModeFloat = false
-                    EnvironmentSingleton.instance.initData()
-                    KeyboardLoaderUtil.instance.clearKeyboardMap()
-                    KeyboardManager.instance.clearKeyboard()
-                    KeyboardManager.instance.switchKeyboard()
+                layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, moveHeight).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
                 }
             }
 
             mLlKeyboardBottomHolder.addView(mIvKeyboardMove)
-            mLlKeyboardBottomHolder.addView(mIvKeyboardExitFloat)
             mIvKeyboardMove.setOnTouchListener { v, event -> onMoveKeyboardEvent(v, event) }
         } else {
             mSkbRoot.translationX = 0f
@@ -473,6 +452,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var initialTouchY = 0f
     private var initialTranslationX = 0f
     private var initialTranslationY = 0f
+    private var lastMoveClickTime = 0L
 
     private fun onMoveKeyboardEvent(v: View, event: MotionEvent?): Boolean {
         if (event == null) return false
@@ -506,7 +486,35 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                val dx = kotlin.math.abs(event.rawX - initialTouchX)
+                val dy = kotlin.math.abs(event.rawY - initialTouchY)
+                if (dx < dp(8) && dy < dp(8)) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastMoveClickTime < 350L) {
+                        lastMoveClickTime = 0L
+                        DevicesUtils.tryPlayKeyDown()
+                        DevicesUtils.tryVibrate(v)
+                        EnvironmentSingleton.instance.keyboardModeFloat = false
+                        EnvironmentSingleton.instance.initData()
+                        KeyboardLoaderUtil.instance.clearKeyboardMap()
+                        KeyboardManager.instance.clearKeyboard()
+                        KeyboardManager.instance.switchKeyboard()
+                        return true
+                    }
+                    lastMoveClickTime = now
+                }
+                if (env.isLandscape) {
+                    appPrefs.internal.floatTranslationXLand.setValue(mSkbRoot.translationX)
+                    appPrefs.internal.floatTranslationYLand.setValue(mSkbRoot.translationY)
+                } else {
+                    appPrefs.internal.floatTranslationXPort.setValue(mSkbRoot.translationX)
+                    appPrefs.internal.floatTranslationYPort.setValue(mSkbRoot.translationY)
+                }
+                updateBlurWindow()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 if (env.isLandscape) {
                     appPrefs.internal.floatTranslationXLand.setValue(mSkbRoot.translationX)
                     appPrefs.internal.floatTranslationYLand.setValue(mSkbRoot.translationY)
