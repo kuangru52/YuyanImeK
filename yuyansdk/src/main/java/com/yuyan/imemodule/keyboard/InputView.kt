@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.TypedValue
@@ -357,7 +358,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         applyTopWindowCornerRadius()
     }
 
-    fun applyTopWindowCornerRadius() {
+    fun applyTopWindowCornerRadius(customBackground: Drawable? = null) {
         val env = EnvironmentSingleton.instance
         val activeTheme = ThemeManager.activeTheme
         val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
@@ -374,21 +375,36 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val adjustedColor = (baseColor and 0x00FFFFFF) or (alphaChannel shl 24)
 
         val isFloat = env.keyboardModeFloat
+        val hasWallpaper = activeTheme.backgroundImage != null || activeTheme.keyboardResources != 0
 
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(adjustedColor)
-            if (isFloat) {
-                cornerRadius = radiusPx
+        val bg: Drawable = if (customBackground != null) {
+            if (customBackground is BitmapDrawable) {
+                val targetW = if (width > 0) width else env.skbWidth
+                val targetH = if (height > 0) height else (env.inputAreaHeight + dp(300))
+                val scaledBitmap = customBackground.bitmap.scale(targetW, targetH)
+                scaledBitmap.toDrawable(context.resources).apply {
+                    colorFilter = customBackground.colorFilter
+                }
             } else {
-                cornerRadii = floatArrayOf(
-                    radiusPx, radiusPx,  // Top-Left
-                    radiusPx, radiusPx,  // Top-Right
-                    0f, 0f,              // Bottom-Right
-                    0f, 0f               // Bottom-Left
-                )
+                customBackground
+            }
+        } else {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(adjustedColor)
+                if (isFloat) {
+                    cornerRadius = radiusPx
+                } else {
+                    cornerRadii = floatArrayOf(
+                        radiusPx, radiusPx,  // Top-Left
+                        radiusPx, radiusPx,  // Top-Right
+                        0f, 0f,              // Bottom-Right
+                        0f, 0f               // Bottom-Left
+                    )
+                }
             }
         }
+
         mLlMainKeyboardCard.background = bg
         mLlMainKeyboardCard.clipToOutline = true
         mLlMainKeyboardCard.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -414,7 +430,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 val holderColor = (activeTheme.keyboardColor and 0x00FFFFFF) or (alphaChannel shl 24)
                 mLlKeyboardBottomHolder.setBackgroundColor(holderColor)
             } else {
-                mLlKeyboardBottomHolder.setBackgroundColor(activeTheme.keyboardColor)
+                mLlKeyboardBottomHolder.setBackgroundColor(if (hasWallpaper) Color.TRANSPARENT else activeTheme.keyboardColor)
             }
         }
         mSkbRoot.background = null
@@ -500,25 +516,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             rawBackground
         }
 
-        if (background is BitmapDrawable) {
-            val scaledBitmap = background.bitmap.scale(targetW, targetH)
-            val drawable = scaledBitmap.toDrawable(context.resources).apply {
-                colorFilter = background.colorFilter
-            }
-
-            mSkbRoot.background = drawable
-            mLlMainKeyboardCard.setBackgroundResource(android.R.color.transparent)
-            mLlKeyboardBottomHolder.setBackgroundResource(android.R.color.transparent)
-        } else {
-            mSkbRoot.background = null
-            mLlMainKeyboardCard.background = background
-            if (isFloat) {
-                mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
-            } else {
-                mLlKeyboardBottomHolder.setBackgroundColor(activeTheme.keyboardColor)
-            }
-        }
-
         mSkbCandidatesBarView.updateTheme(keyTextColor)
         updateOneHandButtonsTheme()
         mFullDisplayKeyboardBar?.updateTheme(keyTextColor)
@@ -531,7 +528,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 (container.getChildAt(i) as? TextKeyboard)?.setTheme(activeTheme)
             }
         }
-        applyTopWindowCornerRadius()
+        applyTopWindowCornerRadius(background)
     }
 
     fun updateOneHandButtonsTheme() {
