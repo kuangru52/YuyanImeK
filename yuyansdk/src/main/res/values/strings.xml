@@ -144,6 +144,7 @@
     <string name="dark_mode_theme">暗色模式主题</string>
     <string name="key_radius">按键圆角半径</string>
     <string name="key_border">启用按键边框</string>
+    <string name="key_glass_style">按键玻璃质感</string>
     <string name="keyboard_key_shadow">按键阴影</string>
     <string name="brightness">亮度</string>
     <string name="keyboard_key_margin">按键间距</string>

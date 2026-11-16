@@ -89,6 +89,14 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyBorder = switch(R.string.key_border, "key_border", true)
 
+    val keyGlass = switch(
+        R.string.key_glass_style,
+        "key_glass_style_enable",
+        true
+    ) {
+        keyBorder.getValue()
+    }
+
     val keyShadow = switch(
         R.string.keyboard_key_shadow,
         "keyboard_key_shadow_enable",
