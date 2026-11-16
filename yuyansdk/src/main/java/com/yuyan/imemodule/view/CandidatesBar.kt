@@ -859,24 +859,15 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 } catch (_: Exception) {}
             }
         }
-        applyThemeLogo(ivMenu, activeTheme.accentKeyBackgroundColor)
-        applyThemeLogo(ivCandidateLogo, activeTheme.accentKeyBackgroundColor)
+        applyThemeLogo(ivMenu)
+        applyThemeLogo(ivCandidateLogo)
     }
 
-    private fun applyThemeLogo(view: ImageView?, accentColor: Int) {
+    private fun applyThemeLogo(view: ImageView?) {
         view ?: return
-        view.setImageResource(R.drawable.ic_sdk_launcher_transparent)
+        view.setImageResource(R.drawable.ic_sdk_launcher)
         view.background = null
-        val drawable = view.drawable?.mutate()
-        if (drawable != null) {
-            val luminance = (0.299 * Color.red(accentColor) + 0.587 * Color.green(accentColor) + 0.114 * Color.blue(accentColor)) / 255.0
-            val effectiveColor = if (luminance > 0.85 || accentColor == Color.WHITE) {
-                0xff10B981.toInt()
-            } else {
-                accentColor
-            }
-            androidx.core.graphics.drawable.DrawableCompat.setTint(drawable, effectiveColor)
-        }
+        clearLogoTint(view)
     }
 
     private fun applyCircleBackground(view: ImageView, bgColor: Int, textColor: Int) {
