@@ -134,7 +134,9 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             super.onStartInput(editorInfo, restarting)
             if (editorInfo != null) {
                 YuyanEmojiCompat.setEditorInfo(editorInfo)
-                InputModeSwitcher.requestInputWithSkb(editorInfo)
+                if (!restarting) {
+                    InputModeSwitcher.requestInputWithSkb(editorInfo)
+                }
             }
             if (isHardwareKeyboard) updateCandidatesViewShown(true)
         } catch (e: Exception) {

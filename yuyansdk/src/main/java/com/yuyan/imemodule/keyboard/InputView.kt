@@ -476,6 +476,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 mSkbRoot.translationX = (initialTranslationX + dx).coerceIn(-maxTransX, maxTransX)
                 mSkbRoot.translationY = (initialTranslationY + dy).coerceIn(-maxTransY, 0f)
 
+                updateBlurWindow()
+
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -486,6 +488,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     appPrefs.internal.floatTranslationXPort.setValue(mSkbRoot.translationX)
                     appPrefs.internal.floatTranslationYPort.setValue(mSkbRoot.translationY)
                 }
+                updateBlurWindow()
                 return true
             }
         }
