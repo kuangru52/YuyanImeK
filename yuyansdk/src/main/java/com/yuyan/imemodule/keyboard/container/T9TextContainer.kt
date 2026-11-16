@@ -3,16 +3,11 @@ package com.yuyan.imemodule.keyboard.container
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.LinearLayout
-import androidx.core.view.setPadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.adapter.PrefixAdapter
-import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.SideSymbol
 import com.yuyan.imemodule.entity.keyboard.SoftKey
@@ -30,7 +25,6 @@ import splitties.views.dsl.constraintlayout.topOfParent
 import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.keyboard.TextKeyboard
 import com.yuyan.imemodule.libs.recyclerview.SwipeRecyclerView
-import splitties.dimensions.dp
 
 /**
  * 九宫格键盘容器
@@ -45,9 +39,9 @@ import splitties.dimensions.dp
 @SuppressLint("ViewConstructor")
 open class T9TextContainer(context: Context?, inputView: InputView, skbValue: Int = 0) : InputBaseContainer(context, inputView) {
     private var mSkbValue: Int = 0
-    private val mSideSymbolsPinyin:List<SideSymbol>
+    private val mSideSymbolsPinyin: List<SideSymbol>
     // 键盘、候选词界面上符号(T9左侧、手写右侧)、候选拼音ListView
-    private val mRVLeftPrefix : SwipeRecyclerView = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
+    private val mRVLeftPrefix: SwipeRecyclerView = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
 
     init {
         mSkbValue = skbValue
@@ -58,7 +52,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         } else {
             listOf("，", "。", "？", "！", "～", "：", "；", ".").map { SideSymbol(it, it) }
         }
-        mSideSymbolsPinyin = if (rawSymbols.isNotEmpty()) rawSymbols else defaultSymbols
+        mSideSymbolsPinyin = rawSymbols.ifEmpty { defaultSymbols }
     }
 
     /**
@@ -134,7 +128,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
             } else {
                 softKeyboard.keyYMargin
             }
-            val colWidth = if (softKeySymbolHolder != null) softKeySymbolHolder.mRight else (skbWidth * 0.18).toInt()
+            val colWidth = softKeySymbolHolder?.mRight ?: (skbWidth * 0.18).toInt()
             LayoutParams(colWidth, 0).apply {
                 leftOfParent(0)
                 topOfParent(softKeyboard.keyYMargin)
@@ -146,7 +140,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         } else {
             LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
         }
-        mRVLeftPrefix.setLayoutManager(prefixLayoutManager)
+        mRVLeftPrefix.layoutManager = prefixLayoutManager
         if (mRVLeftPrefix.parent == null) {
             addView(mRVLeftPrefix, prefixLayoutParams)
         } else if (mRVLeftPrefix.parent !== this) {

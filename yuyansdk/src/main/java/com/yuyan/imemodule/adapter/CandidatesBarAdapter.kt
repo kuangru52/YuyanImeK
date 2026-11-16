@@ -70,11 +70,13 @@ class CandidatesBarAdapter(context: Context?) :
                 setColor(activeTheme.keyBackgroundColor)
             }
             view.background = bg
-            view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
+            val padTop = view.dp(2f).toInt()
+            view.setPadding(view.dp(12f).toInt(), padTop, view.dp(12f).toInt(), 0)
             lp?.let {
-                val verticalMargin = view.dp(5f).toInt()
+                val topMargin = view.dp(6f).toInt()
+                val bottomMargin = view.dp(4f).toInt()
                 val sideMargin = view.dp(4f).toInt()
-                it.setMargins(sideMargin, verticalMargin, sideMargin, verticalMargin)
+                it.setMargins(sideMargin, topMargin, sideMargin, bottomMargin)
                 view.layoutParams = it
             }
         } else {
