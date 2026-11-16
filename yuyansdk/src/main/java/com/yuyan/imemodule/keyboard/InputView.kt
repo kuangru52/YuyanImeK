@@ -379,8 +379,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
         val bg: Drawable = if (customBackground != null) {
             if (customBackground is BitmapDrawable) {
-                val targetW = if (width > 0) width else env.skbWidth
-                val targetH = if (height > 0) height else (env.inputAreaHeight + dp(300))
+                val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
+                val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
+                val targetW = if (env.skbWidth > 0) env.skbWidth else (if (width > 0) width else dp(1080))
+                val targetH = if (totalH > 0) totalH else (if (height > 0) height else dp(800))
                 val scaledBitmap = customBackground.bitmap.scale(targetW, targetH)
                 scaledBitmap.toDrawable(context.resources).apply {
                     colorFilter = customBackground.colorFilter
