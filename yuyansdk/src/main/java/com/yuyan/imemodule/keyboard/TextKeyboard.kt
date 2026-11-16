@@ -474,7 +474,6 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val top = softKey.mTop + keyYMargin
         val right = softKey.mRight - keyXMargin
         val bottom = softKey.mBottom - keyYMargin
-        val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
 
         val keyUniqueKey = softKey.label.ifEmpty { softKey.code.toString() }
         val customColor = customKeyColorMap[keyUniqueKey]
@@ -504,71 +503,23 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             else -> mActiveTheme.keyBackgroundColor
         }
 
-        if (softKey.pressed || (mService?.hasSelection == true && softKey.code == InputModeSwitcher.USER_KEYCODE_SELECT_MODE)) {
-            val pressColor = when {
-                isEnterKey(softKey) -> mActiveTheme.accentKeyPressColor
-                isSpaceKey(softKey) -> mActiveTheme.spaceKeyPressHighlightColor
-                isDeleteKey(softKey) -> mActiveTheme.deleteKeyPressColor
-                isClearKey(softKey) -> mActiveTheme.clearKeyPressColor
-                isShiftKey(softKey) -> mActiveTheme.shiftKeyPressColor
-                isReturnKey(softKey) -> mActiveTheme.returnKeyPressColor
-                isAtKey(softKey) -> mActiveTheme.atKeyPressColor
-                isDotKey(softKey) -> mActiveTheme.periodKeyPressColor
-                isSymbolKey(softKey) -> mActiveTheme.symbolKeyPressColor
-                isNumberKey(softKey) -> mActiveTheme.numberKeyPressColor
-                isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyPressColor
-                else -> mActiveTheme.keyPressHighlightColor
-            }
-            val topCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = keyRadius.toFloat()
-                setColor(pressColor)
-                setBounds(left, top + shadowDepth, right, bottom)
-            }
-            topCap.draw(canvas)
-        } else {
-            if (isKeyBorder) {
-                if (isKeyShadow) {
-                    // 1. 开启按键阴影: 绘制底层 3D 阴影底座 + 顶层按键帽
-                    val shadowColor = darkenColor(background)
-                    val shadowCap = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = keyRadius.toFloat()
-                        setColor(shadowColor)
-                        setBounds(left, top + shadowDepth, right, bottom)
-                    }
-                    shadowCap.draw(canvas)
+        val isAccent = isEnterKey(softKey) || isReturnKey(softKey)
+        val isFunc = isDeleteKey(softKey) || isClearKey(softKey) || isShiftKey(softKey) ||
+                isSymbolKey(softKey) || isNumberKey(softKey) || isSideSymbolKey(softKey) || isSpaceKey(softKey)
+        val radius = if (keyRadius > 0) keyRadius.toFloat() else dp(8f)
 
-                    // 2. 绘制顶层按键帽 (向上浮起 shadowDepth 像素)
-                    val topCap = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = keyRadius.toFloat()
-                        setColor(background)
-                        setBounds(left, top, right, bottom - shadowDepth)
-                    }
-                    topCap.draw(canvas)
-                } else {
-                    // 2. 关闭按键阴影: 绘制无阴影平实按键帽
-                    val flatCap = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = keyRadius.toFloat()
-                        setColor(background)
-                        setBounds(left, top, right, bottom)
-                    }
-                    flatCap.draw(canvas)
-                }
-            } else if (isEnterKey(softKey) || isReturnKey(softKey)) {
-                // 关闭按键边框时：与原版保持一致，仅保留回车键(ENTER)的特色突出背景
-                val enterBg = mActiveTheme.accentKeyBackgroundColor
-                val flatCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = keyRadius.toFloat()
-                    setColor(enterBg)
-                    setBounds(left, top, right, bottom)
-                }
-                flatCap.draw(canvas)
-            }
-        }
+        drawGlassKeyCap(
+            canvas = canvas,
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
+            radius = radius,
+            isPressed = softKey.pressed || (mService?.hasSelection == true && softKey.code == InputModeSwitcher.USER_KEYCODE_SELECT_MODE),
+            isAccent = isAccent,
+            isFunction = isFunc,
+            baseColor = background
+        )
 
         val textColor = when {
             override?.textInt() != null -> override.textInt()!!
@@ -684,6 +635,88 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                 }
             }
         }
+    }
+
+    private fun drawGlassKeyCap(
+        canvas: Canvas,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        radius: Float,
+        isPressed: Boolean,
+        isAccent: Boolean,
+        isFunction: Boolean,
+        baseColor: Int
+    ) {
+        val shadowDepth = dp(2.5f).toInt().coerceAtLeast(2)
+        val strokeWidthPx = dp(1.2f).toInt().coerceAtLeast(1)
+
+        val capTop = if (isPressed) top + shadowDepth / 2 else top
+        val capBottom = if (isPressed) bottom else bottom - shadowDepth
+
+        // 1. 底层 3D 悬浮柔和阴影底座 (Subsurface Ambient Shadow)
+        val shadowColor = when {
+            isAccent -> 0x481E409F.toInt()
+            isFunction -> 0x30788290.toInt()
+            else -> 0x288AA0B5.toInt()
+        }
+        val shadowCap = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(shadowColor)
+            setBounds(left, top + shadowDepth, right, bottom)
+        }
+        shadowCap.draw(canvas)
+
+        // 2. 玻璃渐变主体 (Translucent Body Gradient)
+        val (colorStart, colorEnd) = when {
+            isAccent -> if (isPressed) {
+                Pair(0xFA3B72E6.toInt(), 0xF01E50C0.toInt())
+            } else {
+                Pair(0xFA4D88FF.toInt(), 0xEE2A6CE6.toInt())
+            }
+            baseColor != mActiveTheme.keyBackgroundColor -> if (isPressed) {
+                Pair((baseColor and 0x00FFFFFF) or 0xDD000000.toInt(), (baseColor and 0x00FFFFFF) or 0xAA000000.toInt())
+            } else {
+                Pair((baseColor and 0x00FFFFFF) or 0xFF000000.toInt(), (baseColor and 0x00FFFFFF) or 0xDD000000.toInt())
+            }
+            isFunction -> if (isPressed) {
+                Pair(0xF5DDE2E8.toInt(), 0xE8C8CED6.toInt())
+            } else {
+                Pair(0xF8F0F3F7.toInt(), 0xEDDDE2EA.toInt())
+            }
+            else -> if (isPressed) {
+                Pair(0xF8E8EEF4.toInt(), 0xEAD6DEE6.toInt())
+            } else {
+                Pair(0xFFFFFFFF.toInt(), 0xEDEBF0F5.toInt())
+            }
+        }
+
+        val bodyCap = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(colorStart, colorEnd)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setBounds(left, capTop, right, capBottom)
+        }
+        bodyCap.draw(canvas)
+
+        // 3. 顶部玻璃反射高光边框 (Glass Bevel Highlight Stroke)
+        val strokeStart = if (isAccent) 0x90FFFFFF.toInt() else 0xE0FFFFFF.toInt()
+        val strokeEnd = if (isAccent) 0x30FFFFFF.toInt() else 0x50FFFFFF.toInt()
+
+        val strokeCap = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(strokeStart, strokeEnd)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setStroke(strokeWidthPx, strokeStart)
+            setBounds(left, capTop, right, capBottom)
+        }
+        strokeCap.draw(canvas)
     }
 
     private fun drawChevronArrow(canvas: Canvas, cx: Float, cy: Float, size: Float, angleDegree: Float, color: Int) {
