@@ -144,11 +144,7 @@
     <string name="dark_mode_theme">暗色模式主题</string>
     <string name="key_radius">按键圆角半径</string>
     <string name="key_border">启用按键边框</string>
-    <string name="key_glass_style">按键玻璃质感</string>
-    <string name="key_style_mode">按键视觉质感</string>
-    <string name="key_style_mode_none">无 (平实按键)</string>
-    <string name="key_style_mode_glass">玻璃质感 (黑白光感自适应)</string>
-    <string name="key_style_mode_liquid">液态玻璃 (Liquid Glass / 流体光影)</string>
+    <string name="keyboard_key_shadow">按键阴影</string>
     <string name="brightness">亮度</string>
     <string name="keyboard_key_margin">按键间距</string>
     <string name="key_horizontal_margin">按键横向间距</string>

@@ -89,28 +89,9 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyBorder = switch(R.string.key_border, "key_border", true)
 
-    val keyStyleMode = list(
-        R.string.key_style_mode,
-        "key_style_mode_select",
-        com.yuyan.imemodule.prefs.behavior.KeyStyleMode.GLASS,
-        com.yuyan.imemodule.prefs.behavior.KeyStyleMode,
-        listOf(
-            com.yuyan.imemodule.prefs.behavior.KeyStyleMode.NONE,
-            com.yuyan.imemodule.prefs.behavior.KeyStyleMode.GLASS,
-            com.yuyan.imemodule.prefs.behavior.KeyStyleMode.LIQUID
-        ),
-        listOf(
-            R.string.key_style_mode_none,
-            R.string.key_style_mode_glass,
-            R.string.key_style_mode_liquid
-        )
-    ) {
-        keyBorder.getValue()
-    }
-
-    val keyGlass = switch(
-        R.string.key_glass_style,
-        "key_glass_style_enable",
+    val keyShadow = switch(
+        R.string.keyboard_key_shadow,
+        "keyboard_key_shadow_enable",
         true
     ) {
         keyBorder.getValue()

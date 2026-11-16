@@ -50,8 +50,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private val mPaint: Paint = Paint()   //绘制按键的画笔
     private val mFmi: FontMetricsInt
     private var isKeyBorder = false // 启用按键边框
-    private var isKeyGlass = true // 启用按键玻璃质感
-    private var keyStyleMode = com.yuyan.imemodule.prefs.behavior.KeyStyleMode.GLASS // 按键质感风格
+    private var isKeyShadow = false // 启用按键阴影
     protected lateinit var mActiveTheme: Theme
     private var keyRadius = 0
     private var keyboardFontWeight = 2
@@ -93,16 +92,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         invalidateView()
         invalidate()
     }
-    private val keyGlassChangeListener = com.yuyan.imemodule.view.preference.ManagedPreference.OnChangeListener<Boolean> { _, value ->
-        isKeyGlass = value
-        mBuffer = null
-        mKeyboardChanged = true
-        invalidateView()
-        invalidate()
-    }
-    private val keyStyleModeChangeListener = com.yuyan.imemodule.view.preference.ManagedPreference.OnChangeListener<com.yuyan.imemodule.prefs.behavior.KeyStyleMode> { _, value ->
-        keyStyleMode = value
-        isKeyGlass = value != com.yuyan.imemodule.prefs.behavior.KeyStyleMode.NONE
+    private val keyShadowChangeListener = com.yuyan.imemodule.view.preference.ManagedPreference.OnChangeListener<Boolean> { _, value ->
+        isKeyShadow = value
         mBuffer = null
         mKeyboardChanged = true
         invalidateView()
@@ -119,8 +110,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         keyboardSymbol = AppPrefs.getInstance().keyboardSetting.keyboardSymbol.getValue()
         keyboardMnemonic = AppPrefs.getInstance().keyboardSetting.keyboardMnemonic.getValue()
         isKeyBorder = prefs.keyBorder.getValue()
-        keyStyleMode = prefs.keyStyleMode.getValue()
-        isKeyGlass = keyStyleMode != com.yuyan.imemodule.prefs.behavior.KeyStyleMode.NONE && prefs.keyGlass.getValue()
+        isKeyShadow = prefs.keyShadow.getValue()
     }
 
     private var lastTouchY: Int = -1
@@ -180,8 +170,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     override fun setSoftKeyboard(softSkb: SoftKeyboard) {
         super.setSoftKeyboard(softSkb)
         isKeyBorder = prefs.keyBorder.getValue()
-        keyStyleMode = prefs.keyStyleMode.getValue()
-        isKeyGlass = keyStyleMode != com.yuyan.imemodule.prefs.behavior.KeyStyleMode.NONE && prefs.keyGlass.getValue()
+        isKeyShadow = prefs.keyShadow.getValue()
         keyRadius = prefs.keyRadius.getValue()
         if (!::mActiveTheme.isInitialized) {
             mActiveTheme = activeTheme
@@ -208,8 +197,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
      */
     open fun setTheme(theme: Theme) {
         isKeyBorder = prefs.keyBorder.getValue()
-        keyStyleMode = prefs.keyStyleMode.getValue()
-        isKeyGlass = keyStyleMode != com.yuyan.imemodule.prefs.behavior.KeyStyleMode.NONE && prefs.keyGlass.getValue()
+        isKeyShadow = prefs.keyShadow.getValue()
         keyRadius = prefs.keyRadius.getValue()
         mActiveTheme = theme
         mPaint.color = mActiveTheme.keyTextColor
@@ -374,15 +362,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                !isClearKey(softKey) && !isReturnKey(softKey) && !isAtKey(softKey) && !isShiftKey(softKey) && !isDotKey(softKey)
     }
 
-    private fun lightenColor(color: Int, factor: Float = 0.15f): Int {
-        val a = Color.alpha(color)
-        val r = (Color.red(color) + (255 - Color.red(color)) * factor).toInt().coerceIn(0, 255)
-        val g = (Color.green(color) + (255 - Color.green(color)) * factor).toInt().coerceIn(0, 255)
-        val b = (Color.blue(color) + (255 - Color.blue(color)) * factor).toInt().coerceIn(0, 255)
-        return Color.argb(a, r, g, b)
-    }
-
-    private fun darkenColor(color: Int, factor: Float = 0.15f): Int {
+    private fun darkenColor(color: Int): Int {
+        val factor = 0.22f
         val a = Color.alpha(color)
         val r = (Color.red(color) * (1f - factor)).toInt().coerceIn(0, 255)
         val g = (Color.green(color) * (1f - factor)).toInt().coerceIn(0, 255)
@@ -390,24 +371,21 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         return Color.argb(a, r, g, b)
     }
 
-    private fun isColorDark(color: Int): Boolean {
-        val darkness = 1 - (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255
-        return darkness >= 0.40
-    }
-
     private fun drawSplitNumSymKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int) {
         val left = softKey.mLeft + keyXMargin
         val top = softKey.mTop + keyYMargin
         val right = softKey.mRight - keyXMargin
         val bottom = softKey.mBottom - keyYMargin
+        val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
 
         val topBg = mActiveTheme.numberKeyBackgroundColor
         val topTextColor = mActiveTheme.numberKeyTextColor
         val bottomBg = mActiveTheme.symbolKeyBackgroundColor
         val bottomTextColor = mActiveTheme.symbolKeyTextColor
 
-        val midY = (top + bottom) / 2f
-        val r = if (keyRadius > 0) keyRadius.toFloat() else dp(8f)
+        val effectiveBottom = if (isKeyBorder && isKeyShadow) bottom - shadowDepth else bottom
+        val midY = (top + effectiveBottom) / 2f
+        val r = keyRadius.toFloat()
 
         val keyMidTouchY = (softKey.mTop + softKey.mBottom) / 2
         val isTopPressed = softKey.pressed && (lastTouchY < 0 || lastTouchY <= keyMidTouchY)
@@ -416,56 +394,43 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val activeTopBg = if (isTopPressed) mActiveTheme.numberKeyPressColor else topBg
         val activeBottomBg = if (isBottomPressed) mActiveTheme.symbolKeyPressColor else bottomBg
 
-        if (isKeyBorder) {
-            if (isKeyGlass) {
-                val isLiquidMode = keyStyleMode == com.yuyan.imemodule.prefs.behavior.KeyStyleMode.LIQUID
-                // 上半部分 (123) 玻璃质感按键帽
-                drawGlassKeyCap(
-                    canvas = canvas,
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = midY.toInt(),
-                    radius = r,
-                    radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f),
-                    isPressed = isTopPressed,
-                    isAccent = false,
-                    isFunction = true,
-                    baseColor = topBg,
-                    isLiquid = isLiquidMode
-                )
-                // 下半部分 (Sym) 玻璃质感按键帽
-                drawGlassKeyCap(
-                    canvas = canvas,
-                    left = left,
-                    top = midY.toInt(),
-                    right = right,
-                    bottom = bottom,
-                    radius = r,
-                    radii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r),
-                    isPressed = isBottomPressed,
-                    isAccent = false,
-                    isFunction = true,
-                    baseColor = bottomBg,
-                    isLiquid = isLiquidMode
-                )
-            } else {
-                val topCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                    setColor(activeTopBg)
-                    setBounds(left, top, right, midY.toInt())
-                }
-                topCap.draw(canvas)
+        if (isKeyBorder && isKeyShadow) {
+            val topShadowColor = darkenColor(topBg)
+            val bottomShadowColor = darkenColor(bottomBg)
 
-                val bottomCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                    setColor(activeBottomBg)
-                    setBounds(left, midY.toInt(), right, bottom)
-                }
-                bottomCap.draw(canvas)
+            val topShadowCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(topShadowColor)
+                setBounds(left, top + shadowDepth, right, midY.toInt() + shadowDepth)
             }
+            topShadowCap.draw(canvas)
+
+            val bottomShadowCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                setColor(bottomShadowColor)
+                setBounds(left, midY.toInt() + shadowDepth, right, bottom)
+            }
+            bottomShadowCap.draw(canvas)
+        }
+
+        if (isKeyBorder) {
+            val topCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(activeTopBg)
+                setBounds(left, top, right, midY.toInt())
+            }
+            topCap.draw(canvas)
+
+            val bottomCap = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                setColor(activeBottomBg)
+                setBounds(left, midY.toInt(), right, effectiveBottom)
+            }
+            bottomCap.draw(canvas)
         }
 
         // 4. 绘制中间精细分割线
@@ -540,25 +505,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val radius = if (keyRadius > 0) keyRadius.toFloat() else dp(8f)
 
         if (isKeyBorder) {
-            if (isKeyGlass) {
-                val isAccent = isEnterKey(softKey) || isReturnKey(softKey)
-                val isFunc = isDeleteKey(softKey) || isClearKey(softKey) || isShiftKey(softKey) ||
-                        isSymbolKey(softKey) || isNumberKey(softKey) || isSideSymbolKey(softKey) || isSpaceKey(softKey)
-
-                drawGlassKeyCap(
-                    canvas = canvas,
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = bottom,
-                    radius = radius,
-                    isPressed = isPressed,
-                    isAccent = isAccent,
-                    isFunction = isFunc,
- baseColor = background,
-                    isLiquid = (keyStyleMode == com.yuyan.imemodule.prefs.behavior.KeyStyleMode.LIQUID)
-                )
-            } else if (isPressed) {
+            if (isPressed) {
                 val pressColor = when {
                     isEnterKey(softKey) -> mActiveTheme.accentKeyPressColor
                     isSpaceKey(softKey) -> mActiveTheme.spaceKeyPressHighlightColor
@@ -577,7 +524,24 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = radius
                     setColor(pressColor)
-                    setBounds(left, top, right, bottom)
+                    setBounds(left, top + shadowDepth, right, bottom)
+                }
+                topCap.draw(canvas)
+            } else if (isKeyShadow) {
+                val shadowColor = darkenColor(background)
+                val shadowCap = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radius
+                    setColor(shadowColor)
+                    setBounds(left, top + shadowDepth, right, bottom)
+                }
+                shadowCap.draw(canvas)
+
+                val topCap = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radius
+                    setColor(background)
+                    setBounds(left, top, right, bottom - shadowDepth)
                 }
                 topCap.draw(canvas)
             } else {
@@ -716,128 +680,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         }
     }
 
-    private fun drawGlassKeyCap(
-        canvas: Canvas,
-        left: Int,
-        top: Int,
-        right: Int,
-        bottom: Int,
-        radius: Float,
-        radii: FloatArray? = null,
-        isPressed: Boolean,
-        isAccent: Boolean,
-        isFunction: Boolean,
-        baseColor: Int,
-        isLiquid: Boolean = false
-    ) {
-        val shadowDepth = dp(2.5f).toInt().coerceAtLeast(2)
-        val strokeWidthPx = dp(1.2f).toInt().coerceAtLeast(1)
 
-        val capTop = if (isPressed) top + shadowDepth / 2 else top
-        val capBottom = if (isPressed) bottom else bottom - shadowDepth
-
-        val isDark = mActiveTheme.isDark || isColorDark(baseColor)
-
-        // 1. 底层 3D 悬浮柔和阴影底座 (Subsurface Ambient Shadow)
-        val shadowColor = when {
-            isAccent -> 0x481E409F.toInt()
-            isDark -> 0x50000000.toInt()
-            isFunction -> 0x30788290.toInt()
-            else -> 0x288AA0B5.toInt()
-        }
-        val shadowCap = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            if (radii != null) cornerRadii = radii else cornerRadius = radius
-            setColor(shadowColor)
-            setBounds(left, top + shadowDepth, right, bottom)
-        }
-        shadowCap.draw(canvas)
-
-        // 2. 玻璃渐变主体 (Translucent Body Gradient) - 动态从 baseColor 衍生 (黑光/白光自适应)
-        val (colorStart, colorEnd) = when {
-            isAccent -> if (isPressed) {
-                Pair(0xFA3B72E6.toInt(), 0xF01E50C0.toInt())
-            } else {
-                Pair(0xFA4D88FF.toInt(), 0xEE2A6CE6.toInt())
-            }
-            isDark -> {
-                // 黑光 (Obsidian Glass) 模式：完全保留主题暗色与黄金/浅色字符对比度
-                val start = lightenColor(baseColor, if (isLiquid) 0.20f else 0.14f)
-                val end = darkenColor(baseColor, if (isLiquid) 0.16f else 0.08f)
-                val alpha = if (isFunction) 0xE0 else 0xF4
-                val finalStart = (start and 0x00FFFFFF) or (alpha shl 24)
-                val finalEnd = (end and 0x00FFFFFF) or (alpha shl 24)
-                if (isPressed) Pair(darkenColor(finalStart, 0.1f), darkenColor(finalEnd, 0.15f))
-                else Pair(finalStart, finalEnd)
-            }
-            isFunction -> if (isPressed) {
-                Pair(0xF5DDE2E8.toInt(), 0xE8C8CED6.toInt())
-            } else {
-                Pair(0xF8F0F3F7.toInt(), 0xEDDDE2EA.toInt())
-            }
-            else -> if (isPressed) {
-                Pair(0xF8E8EEF4.toInt(), 0xEAD6DEE6.toInt())
-            } else {
-                Pair(0xFFFFFFFF.toInt(), 0xEDEBF0F5.toInt())
-            }
-        }
-
-        val bodyCap = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(colorStart, colorEnd)
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            if (radii != null) cornerRadii = radii else cornerRadius = radius
-            setBounds(left, capTop, right, capBottom)
-        }
-        bodyCap.draw(canvas)
-
-        // 3. 顶部玻璃反射高光边框 (Glass Bevel Highlight Stroke)
-        val strokeStart = when {
-            isAccent -> 0x90FFFFFF.toInt()
-            isDark -> if (isLiquid) 0x60FFFFFF.toInt() else 0x38FFFFFF.toInt()
-            isLiquid -> 0xF5FFFFFF.toInt()
-            else -> 0xE0FFFFFF.toInt()
-        }
-        val strokeEnd = when {
-            isAccent -> 0x30FFFFFF.toInt()
-            isDark -> 0x15FFFFFF.toInt()
-            else -> 0x30FFFFFF.toInt()
-        }
-
-        val strokeCap = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(strokeStart, strokeEnd)
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            if (radii != null) cornerRadii = radii else cornerRadius = radius
-            setStroke(strokeWidthPx, strokeStart)
-            setBounds(left, capTop, right, capBottom)
-        }
-        strokeCap.draw(canvas)
-
-        // 4. 液态玻璃模式 (Liquid Glass / 流体光影) 专属顶部透镜弧形折射扫光
-        if (isLiquid && !isPressed) {
-            val reflectionPaint = Paint().apply {
-                isAntiAlias = true
-                style = Paint.Style.FILL
-                shader = android.graphics.LinearGradient(
-                    left.toFloat(), capTop.toFloat(),
-                    right.toFloat(), capTop + (capBottom - capTop) * 0.45f,
-                    if (isDark) 0x22FFFFFF.toInt() else 0x45FFFFFF.toInt(),
-                    0x00FFFFFF.toInt(),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-            }
-            val rect = android.graphics.RectF(
-                left.toFloat() + strokeWidthPx,
-                capTop.toFloat() + strokeWidthPx,
-                right.toFloat() - strokeWidthPx,
-                capTop + (capBottom - capTop) * 0.42f
-            )
-            canvas.drawRoundRect(rect, radius * 0.75f, radius * 0.75f, reflectionPaint)
-        }
-    }
 
     private fun drawChevronArrow(canvas: Canvas, cx: Float, cy: Float, size: Float, angleDegree: Float, color: Int) {
         val arrowPaint = Paint().apply {
@@ -1110,8 +953,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         AppPrefs.getInstance().keyboardSetting.keyboardSymbol.registerOnChangeListener(symbolChangeListener)
         prefs.keyboardFontWeight.registerOnChangeListener(fontWeightChangeListener)
         prefs.keyBorder.registerOnChangeListener(keyBorderChangeListener)
-        prefs.keyGlass.registerOnChangeListener(keyGlassChangeListener)
-        prefs.keyStyleMode.registerOnChangeListener(keyStyleModeChangeListener)
+        prefs.keyShadow.registerOnChangeListener(keyShadowChangeListener)
     }
 
     override fun onDetachedFromWindow() {
@@ -1119,8 +961,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         AppPrefs.getInstance().keyboardSetting.keyboardSymbol.unregisterOnChangeListener(symbolChangeListener)
         prefs.keyboardFontWeight.unregisterOnChangeListener(fontWeightChangeListener)
         prefs.keyBorder.unregisterOnChangeListener(keyBorderChangeListener)
-        prefs.keyGlass.unregisterOnChangeListener(keyGlassChangeListener)
-        prefs.keyStyleMode.unregisterOnChangeListener(keyStyleModeChangeListener)
+        prefs.keyShadow.unregisterOnChangeListener(keyShadowChangeListener)
         closing()
     }
 
