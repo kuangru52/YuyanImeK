@@ -334,7 +334,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 isClickable = true
                 isEnabled = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(40), dp(10), dp(10), dp(10))
+                setPadding(dp(20), dp(10), dp(20), dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, moveHeight, 1f)
             }
 
@@ -344,8 +344,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 isClickable = true
                 isEnabled = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(10), dp(10), dp(20), dp(10))
-                layoutParams = LinearLayout.LayoutParams(moveHeight, moveHeight)
+                setPadding(dp(20), dp(10), dp(20), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, moveHeight, 1f)
                 setOnClickListener {
                     DevicesUtils.tryPlayKeyDown()
                     DevicesUtils.tryVibrate(this@InputView)
