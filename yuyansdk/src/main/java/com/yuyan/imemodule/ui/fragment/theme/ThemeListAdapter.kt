@@ -119,14 +119,16 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
             THEME -> (holder.ui as ThemeThumbnailUi).apply {
                 val theme = entryAt(position)!!
                 setTheme(theme)
-                setChecked(
-                    when (position) {
-                        darkIndex -> ThemeThumbnailUi.State.DarkMode
-                        lightIndex -> ThemeThumbnailUi.State.LightMode
-                        activeIndex -> ThemeThumbnailUi.State.Selected
-                        else -> ThemeThumbnailUi.State.Normal
-                    }
-                )
+                val isLight = (position == lightIndex)
+                val isDark = (position == darkIndex)
+                val state = when {
+                    isLight && isDark -> ThemeThumbnailUi.State.Selected
+                    isLight -> ThemeThumbnailUi.State.LightMode
+                    isDark -> ThemeThumbnailUi.State.DarkMode
+                    position == activeIndex -> ThemeThumbnailUi.State.Selected
+                    else -> ThemeThumbnailUi.State.Normal
+                }
+                setChecked(state)
                 root.setOnClickListener {
                     onSelectTheme(theme)
                 }
