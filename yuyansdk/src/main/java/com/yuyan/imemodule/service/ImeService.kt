@@ -153,6 +153,11 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             if (!::mInputView.isInitialized) {
                 onCreateInputView()
+            } else if (restarting) {
+                // restarting 时（如横屏打字提交触发的重连），直接复用现有 InputView，不重置输入状态，杜绝收起再展开
+                mInputView.onStartInputView(editorInfo, restarting)
+                super.onStartInputView(editorInfo, restarting)
+                return
             }
             currentInputConnection?.finishComposingText()
             InputDispatcher.reset()
