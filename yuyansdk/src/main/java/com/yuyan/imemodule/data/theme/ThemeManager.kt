@@ -104,13 +104,13 @@ object ThemeManager {
         prefs.normalModeTheme.setValue(theme)
     }
 
-    fun setDayNightModeTheme(theme: Theme, isDark: Boolean = isDarkMode) {
-        _activeTheme = theme
-        if (isDark) {
+    fun setDayNightModeTheme(theme: Theme) {
+        if (theme.isDark) {
             prefs.darkModeTheme.setValue(theme)
         } else {
             prefs.lightModeTheme.setValue(theme)
         }
+        activeTheme = evaluateActiveTheme()
     }
 
     private fun evaluateActiveTheme(): Theme {
