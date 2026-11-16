@@ -244,7 +244,7 @@ object RimeEngine {
                 T9PinYinUtils.t9KeyToPinyin(Regex("[A-Z]+").find(compositionText.replace("'", ""))?.value ?: "")
             }
             CustomConstant.SCHEMA_ZH_DOUBLE_LX17 -> {
-                LX17PinYinUtils.lx17KeyToPinyin(Regex("[A-Z]+").find(compositionText.replace("'", ""))?.value ?: "")
+                LX17PinYinUtils.lx17KeyToPinyin(Regex("[a-zA-Z]+").find(compositionText.replace("'", ""))?.value?.uppercase() ?: "")
             }
             else -> {
                 emptyArray()

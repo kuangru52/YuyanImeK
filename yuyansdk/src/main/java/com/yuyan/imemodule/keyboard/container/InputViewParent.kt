@@ -15,6 +15,19 @@ import android.widget.RelativeLayout
  */
 class InputViewParent @JvmOverloads constructor(context: Context?, attrs: AttributeSet? = null, defStyleAttr: Int = 0, defStyleRes: Int = 0) : RelativeLayout(context, attrs, defStyleAttr, defStyleRes) {
     private var mLastContainer: View? = null
+
+    override fun removeAllViews() {
+        mLastContainer = null
+        super.removeAllViews()
+    }
+
+    override fun removeView(view: View?) {
+        if (view === mLastContainer) {
+            mLastContainer = null
+        }
+        super.removeView(view)
+    }
+
     fun showView(child: View?) {
         if (child == null) return
         (child as? InputBaseContainer)?.updateStates()
@@ -32,7 +45,7 @@ class InputViewParent @JvmOverloads constructor(context: Context?, attrs: Attrib
         }
         child.visibility = VISIBLE
         child.requestLayout()
-        if (mLastContainer != null) {
+        if (mLastContainer != null && mLastContainer !== child) {
             hideView(mLastContainer!!)
         }
         mLastContainer = child

@@ -221,6 +221,13 @@ class AdapterWrapper extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         notifyItemInserted(getHeaderCount() + getContentItemCount() + getFooterCount() - 1);
     }
 
+    public void removeFooterView(View view) {
+        int footerIndex = mFootViews.indexOfValue(view);
+        if (footerIndex == -1) return;
+
+        mFootViews.removeAt(footerIndex);
+    }
+
     public void removeFooterViewAndNotify(View view) {
         int footerIndex = mFootViews.indexOfValue(view);
         if (footerIndex == -1) return;

@@ -47,8 +47,9 @@ class KeyRecordStack {
                 keyRecords.add(InputKey.Apostrophe())
             }
             in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
-                if('A'.code <= keyChar && 'Z'.code >= keyChar){
-                    keyRecords.add(InputKey.T9Key(keyChar))
+                val rimeSchema = Rime.getCurrentRimeSchema()
+                if (rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 || ('A'.code <= keyChar && 'Z'.code >= keyChar)) {
+                    keyRecords.add(InputKey.T9Key(Character.toUpperCase(keyChar)))
                 } else {
                     keyRecords.add(InputKey.QwertKey(keyChar))
                 }

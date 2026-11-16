@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.setPadding
@@ -65,7 +66,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
     private var mRVLeftPrefix = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
     private var isLoadingMore = false // 正在加载更多
     private val mLlAddSymbol : LinearLayout = LinearLayout(context).apply{
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT, androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(4), dp(8), dp(4), dp(8))
         }
         gravity = Gravity.CENTER
@@ -261,29 +262,52 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
         }
     }
 
+    private var lastIsPrefixs: Boolean? = null
+
     //更新左侧拼音选择显示
     private fun updatePrefixsView() {
         var prefixs = DictDecoder.prefixs
         val isPrefixs = prefixs.isNotEmpty()
-        if (!isPrefixs) { // 有候选拼音显示候选拼音
-            prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
-            if (mRVLeftPrefix.footerCount <= 0) mRVLeftPrefix.addFooterView(mLlAddSymbol)
-        } else{
-            if (mRVLeftPrefix.footerCount > 0) mRVLeftPrefix.removeFooterView(mLlAddSymbol)
-        }
-        mRVLeftPrefix.adapter = null
-        mRVLeftPrefix.setOnItemClickListener{ _: View?, position: Int ->
-            if (isPrefixs) {
-                if (position in prefixs.indices) inputView.selectPrefix(position)
+
+        if (lastIsPrefixs != isPrefixs) {
+            lastIsPrefixs = isPrefixs
+            if (!isPrefixs) { // 有候选拼音显示候选拼音
+                prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
+                if (mLlAddSymbol.parent != null) {
+                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
+                }
+                if (mRVLeftPrefix.footerCount <= 0) mRVLeftPrefix.addFooterView(mLlAddSymbol)
             } else {
-                if (position in mSideSymbolsPinyin.indices) {
-                    val softKey = SoftKey(label = mSideSymbolsPinyin[position].symbolValue)
-                    DevicesUtils.tryPlayKeyDown()
-                    DevicesUtils.tryVibrate(this)
-                    inputView.responseKeyEvent(softKey)
+                if (mRVLeftPrefix.footerCount > 0) mRVLeftPrefix.removeFooterView(mLlAddSymbol)
+                if (mLlAddSymbol.parent != null) {
+                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
                 }
             }
+            mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
+                if (isPrefixs) {
+                    if (position in prefixs.indices) inputView.selectPrefix(position)
+                } else {
+                    if (position in mSideSymbolsPinyin.indices) {
+                        val softKey = SoftKey(label = mSideSymbolsPinyin[position].symbolValue)
+                        DevicesUtils.tryPlayKeyDown()
+                        DevicesUtils.tryVibrate(this)
+                        inputView.responseKeyEvent(softKey)
+                    }
+                }
+            }
+            val adapter = PrefixAdapter(context, prefixs)
+            mRVLeftPrefix.setAdapter(adapter)
+        } else {
+            if (!isPrefixs) {
+                prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
+            }
+            val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
+            if (existingAdapter != null) {
+                existingAdapter.updateData(prefixs)
+            } else {
+                val adapter = PrefixAdapter(context, prefixs)
+                mRVLeftPrefix.setAdapter(adapter)
+            }
         }
-        mRVLeftPrefix.adapter = PrefixAdapter(context, prefixs)
     }
 }

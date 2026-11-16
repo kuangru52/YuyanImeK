@@ -482,6 +482,7 @@ class KeyboardLoaderUtil private constructor() {
         for (rowBean in rows) {
             lastKeyTop = lastKeyBottom  // 新行top为上一行bottom
             lastKeyRight = 0.005f // 新行x从0.005开始
+            var rowHeight = 0f
             for (keyBean in rowBean) {
                 var keyXPos = keyBean.mLeftF
                 var keyYPos = keyBean.mTopF
@@ -496,9 +497,12 @@ class KeyboardLoaderUtil private constructor() {
                 }
                 keyBean.setSkbCoreSize(EnvironmentSingleton.instance.skbWidth, EnvironmentSingleton.instance.skbHeight)
                 lastKeyRight = keyXPos + keyWidth
-                lastKeyTop = keyYPos
-                lastKeyBottom = keyYPos + keyHeight
+                if (keyHeight in 0.01f..0.35f) {
+                    rowHeight = maxOf(rowHeight, keyHeight)
+                }
             }
+            if (rowHeight == 0f) rowHeight = 0.25f
+            lastKeyBottom = lastKeyTop + rowHeight
         }
         return SoftKeyboard(rows)
     }

@@ -49,8 +49,8 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
     // 键盘、候选词界面上符号(T9左侧、手写右侧)、候选拼音ListView
     private val mRVLeftPrefix : SwipeRecyclerView = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
     private val mLlAddSymbol : LinearLayout = LinearLayout(context).apply{
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT,
+            androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(4), dp(8), dp(4), dp(8))
         }
         gravity = Gravity.CENTER
@@ -137,10 +137,12 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                 bottomOfParent(bottomMargin)
             }
         } else if (bottomSymbol) {
-            val leftX = softKeySymbolHolder?.mLeft ?: 0
-            val topY = softKeySymbolHolder?.mTop ?: (skbHeight * 0.75f).toInt()
-            val width = softKeySymbolHolder?.let { it.mRight - it.mLeft } ?: (skbWidth * 0.33f).toInt()
-            val height = softKeySymbolHolder?.let { it.mBottom - it.mTop } ?: (skbHeight * 0.25f).toInt()
+            val widthRaw = softKeySymbolHolder?.let { it.mRight - it.mLeft } ?: 0
+            val heightRaw = softKeySymbolHolder?.let { it.mBottom - it.mTop } ?: 0
+            val width = if (widthRaw > 0) widthRaw else (skbWidth * 0.33f).toInt()
+            val height = if (heightRaw > 0) heightRaw else (skbHeight * 0.25f).toInt()
+            val topY = if (heightRaw > 0) softKeySymbolHolder!!.mTop else (skbHeight * 0.75f).toInt()
+            val leftX = if (widthRaw > 0) softKeySymbolHolder!!.mLeft else 0
             LayoutParams(width, height).apply {
                 leftOfParent(leftX)
                 topOfParent(topY)
@@ -166,11 +168,16 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         mRVLeftPrefix.setLayoutManager(prefixLayoutManager)
         if (mRVLeftPrefix.parent == null) {
             addView(mRVLeftPrefix, prefixLayoutParams)
+        } else if (mRVLeftPrefix.parent !== this) {
+            (mRVLeftPrefix.parent as ViewGroup).removeView(mRVLeftPrefix)
+            addView(mRVLeftPrefix, prefixLayoutParams)
         } else {
             mRVLeftPrefix.layoutParams = prefixLayoutParams
         }
         updateSymbolListView()
     }
+
+    private var lastIsPrefixs: Boolean? = null
 
     //更新符号显示,九宫格左侧符号栏
     fun updateSymbolListView() {
@@ -178,45 +185,65 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
         val isHorizontal = isLx17 && prefixMode == Lx17PrefixMode.Bottom
         if (isHorizontal) {
-            mLlAddSymbol.layoutParams = LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT).apply {
+            mLlAddSymbol.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(36), androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT).apply {
                 setMargins(dp(4), dp(4), dp(4), dp(4))
             }
         } else {
-            mLlAddSymbol.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            mLlAddSymbol.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT, androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(4), dp(8), dp(4), dp(8))
             }
         }
 
         var prefixs = DictDecoder.prefixs
         val isPrefixs = prefixs.isNotEmpty()
-        if (!isPrefixs) { // 有候选拼音显示候选拼音
-            prefixs = mSideSymbolsPinyin.map { it.symbolKey }.toTypedArray()
-            if (mRVLeftPrefix.footerCount <= 0) {
-                mRVLeftPrefix.addFooterView(mLlAddSymbol)
-            }
-        } else {
-            if (mRVLeftPrefix.footerCount > 0) {
-                mRVLeftPrefix.removeFooterView(mLlAddSymbol)
-            }
-        }
-        val adapter = PrefixAdapter(context, prefixs)
-        mRVLeftPrefix.setAdapter(null)
-        mRVLeftPrefix.setOnItemClickListener{ _: View?, position: Int ->
-            if (!isPrefixs) {
-                if (position in mSideSymbolsPinyin.indices) {
-                    val symbol = mSideSymbolsPinyin[position].symbolValue
-                    val softKey = SoftKey(label = symbol)
-                    // 播放按键声音和震动
-                    DevicesUtils.tryPlayKeyDown()
-                    DevicesUtils.tryVibrate(this)
-                    inputView.responseKeyEvent(softKey)
+
+        if (lastIsPrefixs != isPrefixs) {
+            lastIsPrefixs = isPrefixs
+            if (!isPrefixs) { // 有候选拼音显示候选拼音
+                prefixs = mSideSymbolsPinyin.map { it.symbolKey }.toTypedArray()
+                if (mLlAddSymbol.parent != null) {
+                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
+                }
+                if (mRVLeftPrefix.footerCount <= 0) {
+                    mRVLeftPrefix.addFooterView(mLlAddSymbol)
                 }
             } else {
-                if (position in prefixs.indices) {
-                    inputView.selectPrefix(position)
+                if (mRVLeftPrefix.footerCount > 0) {
+                    mRVLeftPrefix.removeFooterView(mLlAddSymbol)
+                }
+                if (mLlAddSymbol.parent != null) {
+                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
                 }
             }
+            mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
+                if (!isPrefixs) {
+                    if (position in mSideSymbolsPinyin.indices) {
+                        val symbol = mSideSymbolsPinyin[position].symbolValue
+                        val softKey = SoftKey(label = symbol)
+                        // 播放按键声音和震动
+                        DevicesUtils.tryPlayKeyDown()
+                        DevicesUtils.tryVibrate(this)
+                        inputView.responseKeyEvent(softKey)
+                    }
+                } else {
+                    if (position in prefixs.indices) {
+                        inputView.selectPrefix(position)
+                    }
+                }
+            }
+            val adapter = PrefixAdapter(context, prefixs)
+            mRVLeftPrefix.setAdapter(adapter)
+        } else {
+            if (!isPrefixs) {
+                prefixs = mSideSymbolsPinyin.map { it.symbolKey }.toTypedArray()
+            }
+            val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
+            if (existingAdapter != null) {
+                existingAdapter.updateData(prefixs)
+            } else {
+                val adapter = PrefixAdapter(context, prefixs)
+                mRVLeftPrefix.setAdapter(adapter)
+            }
         }
-        mRVLeftPrefix.setAdapter(adapter)
     }
 }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.widget.ImageView
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.adapter.CandidatesAdapter
@@ -121,7 +122,9 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 val bottomMargin = if (isStroke || isT9) {
                     0
                 } else if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
-                    (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+                    val holderHeight = softKeySymbolHolder.mBottom - softKeySymbolHolder.mTop
+                    if (holderHeight > 0) (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+                    else (EnvironmentSingleton.instance.skbHeight * 0.25f).toInt()
                 } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
                     (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)
                 } else {
@@ -134,7 +137,12 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                     topOfParent(0)
                     bottomOfParent(bottomMargin)
                 }
-                addView(mCandidatesGridOverlay, params)
+                if (mCandidatesGridOverlay?.parent == null) {
+                    addView(mCandidatesGridOverlay, params)
+                } else if (mCandidatesGridOverlay?.parent !== this) {
+                    (mCandidatesGridOverlay?.parent as? ViewGroup)?.removeView(mCandidatesGridOverlay)
+                    addView(mCandidatesGridOverlay, params)
+                }
 
                 mCandidatesAdapter = CandidatesAdapter(context).apply {
                     setOnItemClickLitener { _, _, position ->
@@ -204,7 +212,12 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                     bottomOfParent(bottomMargin + DevicesUtils.dip2px(10f))
                     rightOfParent(DevicesUtils.dip2px(10f))
                 }
-                addView(mDeleteButton, delParams)
+                if (mDeleteButton?.parent == null) {
+                    addView(mDeleteButton, delParams)
+                } else if (mDeleteButton?.parent !== this) {
+                    (mDeleteButton?.parent as? ViewGroup)?.removeView(mDeleteButton)
+                    addView(mDeleteButton, delParams)
+                }
             }
 
             val isStroke = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
@@ -234,7 +247,9 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val bottomMargin = if (isStroke || isT9) {
                 0
             } else if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
-                (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+                val holderHeight = softKeySymbolHolder.mBottom - softKeySymbolHolder.mTop
+                if (holderHeight > 0) (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
+                else (EnvironmentSingleton.instance.skbHeight * 0.25f).toInt()
             } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
                 (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)
             } else {

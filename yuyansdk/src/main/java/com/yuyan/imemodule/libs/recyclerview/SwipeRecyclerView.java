@@ -90,19 +90,26 @@ public class SwipeRecyclerView extends RecyclerView {
     }
 
     /**
-     * Check the Adapter and throw an exception if it already exists.
+     * Check the Adapter.
      */
     private void checkAdapterExist(String message) {
-        if (mAdapterWrapper != null) throw new IllegalStateException(message);
     }
 
     /**
      * Set item click listener.
      */
     public void setOnItemClickListener(OnItemClickListener listener) {
-        if (listener == null) return;
-        checkAdapterExist("Cannot set item click listener, setAdapter has already been called.");
+        if (listener == null) {
+            this.mOnItemClickListener = null;
+            if (mAdapterWrapper != null) {
+                mAdapterWrapper.setOnItemClickListener(null);
+            }
+            return;
+        }
         this.mOnItemClickListener = new ItemClickListener(this, listener);
+        if (mAdapterWrapper != null) {
+            mAdapterWrapper.setOnItemClickListener(this.mOnItemClickListener);
+        }
     }
 
     private static class ItemClickListener implements OnItemClickListener {
@@ -126,9 +133,17 @@ public class SwipeRecyclerView extends RecyclerView {
      * Set item click listener.
      */
     public void setOnItemLongClickListener(OnItemLongClickListener listener) {
-        if (listener == null) return;
-        checkAdapterExist("Cannot set item long click listener, setAdapter has already been called.");
+        if (listener == null) {
+            this.mOnItemLongClickListener = null;
+            if (mAdapterWrapper != null) {
+                mAdapterWrapper.setOnItemLongClickListener(null);
+            }
+            return;
+        }
         this.mOnItemLongClickListener = new ItemLongClickListener(this, listener);
+        if (mAdapterWrapper != null) {
+            mAdapterWrapper.setOnItemLongClickListener(this.mOnItemLongClickListener);
+        }
     }
 
     private static class ItemLongClickListener implements OnItemLongClickListener {
@@ -230,6 +245,11 @@ public class SwipeRecyclerView extends RecyclerView {
         super.setAdapter(mAdapterWrapper);
     }
 
+    public Adapter getOriginAdapter() {
+        if (mAdapterWrapper == null) return null;
+        return mAdapterWrapper.getOriginAdapter();
+    }
+
     private final AdapterDataObserver mAdapterDataObserver = new AdapterDataObserver() {
         @Override
         public void onChanged() {
@@ -273,16 +293,18 @@ public class SwipeRecyclerView extends RecyclerView {
      * Add view at the footer.
      */
     public void addFooterView(View view) {
-        mFooterViewList.add(view);
+        if (!mFooterViewList.contains(view)) {
+            mFooterViewList.add(view);
+        }
         if (mAdapterWrapper != null) {
-            mAdapterWrapper.addFooterViewAndNotify(view);
+            mAdapterWrapper.addFooterView(view);
         }
     }
 
     public void removeFooterView(View view) {
         mFooterViewList.remove(view);
         if (mAdapterWrapper != null) {
-            mAdapterWrapper.removeFooterViewAndNotify(view);
+            mAdapterWrapper.removeFooterView(view);
         }
     }
 

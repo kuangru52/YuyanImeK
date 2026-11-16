@@ -86,7 +86,11 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         updateInputViewShown()
     }
     private val candidatesObserver = Observer<Any?> { _ ->
-        if (::mInputView.isInitialized) mInputView.onCandidateChanged()
+        if (::inputView.isInitialized && isInputViewShown) {
+            inputView.onCandidateChanged()
+        } else if (::mInputView.isInitialized) {
+            mInputView.onCandidateChanged()
+        }
     }
 
     override fun onCreate() {
@@ -297,16 +301,16 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             if (abandon) {
                 spaceVoiceRecognitionHandler.abandonSession()
                 spaceVoiceRecognitionHandler.stopRecognition()
+                val inputViewInstance = mInputView as? InputView
+                inputViewInstance?.hideComposingTag()
+                DictDecoder.reset()
+                InputDispatcher.reset()
+                inputViewInstance?.resetToIdleState()
+                inputViewInstance?.updateCandidateBar()
+                (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.T9TextContainer)?.updateSymbolListView()
             } else {
                 spaceVoiceRecognitionHandler.finishRecognition()
             }
-            val inputViewInstance = mInputView as? InputView
-            inputViewInstance?.hideComposingTag()
-            DictDecoder.reset()
-            InputDispatcher.reset()
-            inputViewInstance?.resetToIdleState()
-            inputViewInstance?.updateCandidateBar()
-            (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.T9TextContainer)?.updateSymbolListView()
         } else if (abandon) {
             spaceVoiceRecognitionHandler.abandonSession()
             spaceVoiceRecognitionHandler.stopRecognition()
@@ -583,8 +587,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val config = newConfig ?: resources.configuration
         val isHardKb = !showVirtualKeyboardOnPhysicalKeyboard && (config.keyboard != Configuration.KEYBOARD_NOKEYS && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO)
         isHardwareKeyboard = isHardKb
-        if (isHardKb) {
-            if (::candidateView.isInitialized) mInputView = candidateView
+        if (isHardKb && ::candidateView.isInitialized && !isInputViewShown) {
+            mInputView = candidateView
         } else {
             if (::inputView.isInitialized) mInputView = inputView
         }

@@ -179,7 +179,7 @@ class VoiceRecognitionHandler(
             return
         }
         val punctuatedText = addPunctuation(visibleText)
-        commitFinal(ic, punctuatedText, lastWrittenText)
+        commitFinal(ic, punctuatedText)
         lastPartialText = ""
         resetInputBoxBookkeeping()
     }
@@ -254,7 +254,7 @@ class VoiceRecognitionHandler(
                 reconcileWithInputBox(ic)
                 val visibleText = visibleEngineText(cleanText)
                 if (visibleText.isNotEmpty()) {
-                    commitFinal(ic, addPunctuation(visibleText), lastWrittenText)
+                    commitFinal(ic, addPunctuation(visibleText))
                 }
             }
             lastPartialText = ""
@@ -268,18 +268,12 @@ class VoiceRecognitionHandler(
         }
     }
 
-    private fun commitFinal(ic: InputConnection, finalText: String, partial: String) {
-        ic.finishComposingText()
-        if (partial.isNotEmpty() && finalText.startsWith(partial)) {
-            val remainder = finalText.substring(partial.length)
-            if (remainder.isNotEmpty()) {
-                ic.commitText(remainder, 1)
-            }
+    private fun commitFinal(ic: InputConnection, finalText: String) {
+        val converted = com.yuyan.imemodule.utils.StringUtils.converted2FlowerTypeface(finalText)
+        if (converted.isNotEmpty()) {
+            ic.commitText(converted, 1)
         } else {
-            if (partial.isNotEmpty()) {
-                ic.deleteSurroundingText(partial.length, 0)
-            }
-            ic.commitText(finalText, 1)
+            ic.finishComposingText()
         }
     }
 
