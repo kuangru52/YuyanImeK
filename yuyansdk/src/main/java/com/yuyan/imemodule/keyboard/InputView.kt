@@ -377,7 +377,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val isFloat = env.keyboardModeFloat
         val hasWallpaper = activeTheme.backgroundImage != null || activeTheme.keyboardResources != 0
 
-        val bg: Drawable = if (customBackground != null) {
+        val bg: Drawable = if (hasWallpaper && customBackground != null) {
             if (customBackground is BitmapDrawable) {
                 val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
                 val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
@@ -393,7 +393,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         } else {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(adjustedColor)
+                if (isBlurEnabled) {
+                    setColor(Color.TRANSPARENT)
+                } else {
+                    setColor(adjustedColor)
+                }
                 if (isFloat) {
                     cornerRadius = radiusPx
                 } else {
