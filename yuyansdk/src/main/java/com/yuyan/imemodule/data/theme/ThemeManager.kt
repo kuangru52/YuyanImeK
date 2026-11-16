@@ -54,11 +54,13 @@ object ThemeManager {
         get() = if (::_activeTheme.isInitialized) _activeTheme else evaluateActiveTheme()
         set(value) {
             _activeTheme = value
-            if (value.backgroundImage != null || value.keyboardResources != 0) {
-                try {
+            try {
+                if (value.backgroundImage != null || value.keyboardResources != 0) {
                     AppPrefs.getInstance().internal.keyboardBlurEnable.setValue(false)
-                } catch (_: Throwable) {}
-            }
+                } else {
+                    AppPrefs.getInstance().internal.keyboardBlurEnable.setValue(true)
+                }
+            } catch (_: Throwable) {}
             fireChange()
         }
 
@@ -125,11 +127,13 @@ object ThemeManager {
             prefs.normalModeTheme
         }.getValue()
 
-        if (theme.backgroundImage != null || theme.keyboardResources != 0) {
-            try {
+        try {
+            if (theme.backgroundImage != null || theme.keyboardResources != 0) {
                 AppPrefs.getInstance().internal.keyboardBlurEnable.setValue(false)
-            } catch (_: Throwable) {}
-        }
+            } else {
+                AppPrefs.getInstance().internal.keyboardBlurEnable.setValue(true)
+            }
+        } catch (_: Throwable) {}
         return theme
     }
 
