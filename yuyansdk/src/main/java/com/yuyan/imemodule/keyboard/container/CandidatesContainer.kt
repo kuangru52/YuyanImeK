@@ -113,6 +113,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
             AppUtil.launchSettingsToPrefix(context, arguments)
         }
         mLlAddSymbol.addView(ivAddSymbol)
+        mRVLeftPrefix.addFooterView(mLlAddSymbol)
         val rawSymbols = DataBaseKT.getSideSymbolsPinyin()
         val defaultSymbols = listOf("，", "。", "？", "！", "～", "：", "；", ".").map { SideSymbol(it, it) }
         mSideSymbolsPinyin = rawSymbols.ifEmpty { defaultSymbols }
@@ -262,52 +263,35 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
         }
     }
 
-    private var lastIsPrefixs: Boolean? = null
-
     //更新左侧拼音选择显示
     private fun updatePrefixsView() {
         var prefixs = DictDecoder.prefixs
         val isPrefixs = prefixs.isNotEmpty()
 
-        if (lastIsPrefixs != isPrefixs) {
-            lastIsPrefixs = isPrefixs
-            if (!isPrefixs) { // 有候选拼音显示候选拼音
-                prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
-                if (mLlAddSymbol.parent != null) {
-                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
-                }
-                if (mRVLeftPrefix.footerCount <= 0) mRVLeftPrefix.addFooterView(mLlAddSymbol)
+        if (!isPrefixs) { // 无候选拼音显示中文符号
+            prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
+        }
+        mLlAddSymbol.visibility = if (isPrefixs) View.GONE else View.VISIBLE
+
+        mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
+            if (isPrefixs) {
+                if (position in prefixs.indices) inputView.selectPrefix(position)
             } else {
-                if (mRVLeftPrefix.footerCount > 0) mRVLeftPrefix.removeFooterView(mLlAddSymbol)
-                if (mLlAddSymbol.parent != null) {
-                    (mLlAddSymbol.parent as? ViewGroup)?.removeView(mLlAddSymbol)
+                if (position in mSideSymbolsPinyin.indices) {
+                    val softKey = SoftKey(label = mSideSymbolsPinyin[position].symbolValue)
+                    DevicesUtils.tryPlayKeyDown()
+                    DevicesUtils.tryVibrate(this)
+                    inputView.responseKeyEvent(softKey)
                 }
             }
-            mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
-                if (isPrefixs) {
-                    if (position in prefixs.indices) inputView.selectPrefix(position)
-                } else {
-                    if (position in mSideSymbolsPinyin.indices) {
-                        val softKey = SoftKey(label = mSideSymbolsPinyin[position].symbolValue)
-                        DevicesUtils.tryPlayKeyDown()
-                        DevicesUtils.tryVibrate(this)
-                        inputView.responseKeyEvent(softKey)
-                    }
-                }
-            }
+        }
+
+        val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
+        if (existingAdapter != null) {
+            existingAdapter.updateData(prefixs)
+        } else {
             val adapter = PrefixAdapter(context, prefixs)
             mRVLeftPrefix.setAdapter(adapter)
-        } else {
-            if (!isPrefixs) {
-                prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
-            }
-            val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
-            if (existingAdapter != null) {
-                existingAdapter.updateData(prefixs)
-            } else {
-                val adapter = PrefixAdapter(context, prefixs)
-                mRVLeftPrefix.setAdapter(adapter)
-            }
         }
     }
 }
