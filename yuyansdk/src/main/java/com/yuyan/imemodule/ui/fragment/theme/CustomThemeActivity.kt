@@ -610,7 +610,7 @@ class CustomThemeActivity : AppCompatActivity() {
         previewUi.setSelectedKey(key)
 
         val sideLabels = arrayOf("，", "。", "？", "！", "～", "、", "；", "：", ",")
-        val isSideSymbol = (key.heightF > 0.5f || (label in sideLabels)) &&
+        val isSideSymbol = (key.heightF > 0.5f || (label in sideLabels) || key.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) &&
                            !isNumberKeyInActivity(key) &&
                            !isShiftKeyInActivity(key) &&
                            key.code != android.view.KeyEvent.KEYCODE_AT &&
@@ -632,8 +632,8 @@ class CustomThemeActivity : AppCompatActivity() {
                     symbolKeyTextColorRow
                 )
             }
-            key.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL || key.code == InputModeSwitcher.USER_KEYCODE_SYMBOL || label == "符号" -> {
-                setConsoleBarContent("已圈选按键区域：[ 符号选择区 ]", createOpacitySlider({ theme.symbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(symbolKeyBackgroundColor = it.symbolKeyBackgroundColor.withAlpha(alpha)) } }, symbolKeyBgColorRow, symbolKeyTextColorRow, symbolKeyPressColorRow)
+            key.code == InputModeSwitcher.USER_KEYCODE_SYMBOL || label == "符号" -> {
+                setConsoleBarContent("已圈选按键区域：[ 符号键 ]", createOpacitySlider({ theme.symbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(symbolKeyBackgroundColor = it.symbolKeyBackgroundColor.withAlpha(alpha)) } }, symbolKeyBgColorRow, symbolKeyTextColorRow, symbolKeyPressColorRow)
             }
             isNumberKeyInActivity(key) -> {
                 setConsoleBarContent("已圈选按键区域：[ 123数字键 ]", createOpacitySlider({ theme.numberKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(numberKeyBackgroundColor = it.numberKeyBackgroundColor.withAlpha(alpha)) } }, numberKeyBgColorRow, numberKeyTextColorRow, numberKeyPressColorRow)
