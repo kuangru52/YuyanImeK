@@ -182,6 +182,14 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         super.onDetachedFromWindow()
     }
 
+    override fun requestLayout() {
+        if (EnvironmentSingleton.instance.isLandscape && !InputDispatcher.isFinish) {
+            invalidate()
+            return
+        }
+        super.requestLayout()
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (changed || imeGlassBlurWindow != null) {
