@@ -432,6 +432,16 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             100,
             "%",
         ) { keyboardBlurEnable.getValue() && keyboardBlurStyle.getValue() == KeyboardBlurStyle.CUSTOM && keyboardBlurHighlightEnable.getValue() }
+
+        val categoryKeySetting = category(R.string.keyboard_key_setting_title)
+        val keyAlpha = int(
+            R.string.keyboard_key_alpha_title,
+            "keyboard_key_alpha",
+            100,
+            0,
+            100,
+            "%"
+        )
     }
 
     private val providers = mutableListOf<ManagedPreferenceProvider>()

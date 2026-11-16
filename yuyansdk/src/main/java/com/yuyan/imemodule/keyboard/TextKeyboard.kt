@@ -99,6 +99,18 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         invalidateView()
         invalidate()
     }
+    private val keyAlphaChangeListener = com.yuyan.imemodule.view.preference.ManagedPreference.OnChangeListener<Int> { _, _ ->
+        mBuffer = null
+        mKeyboardChanged = true
+        invalidateView()
+        invalidate()
+    }
+
+    private fun applyKeyAlpha(color: Int): Int {
+        val alphaFactor = AppPrefs.getInstance().keyboardBlur.keyAlpha.getValue() / 100f
+        val a = (Color.alpha(color) * alphaFactor).toInt().coerceIn(0, 255)
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+    }
 
     /**
      * 构造方法
@@ -378,10 +390,10 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val bottom = softKey.mBottom - keyYMargin
         val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
 
-        val topBg = mActiveTheme.numberKeyBackgroundColor
-        val topTextColor = mActiveTheme.numberKeyTextColor
-        val bottomBg = mActiveTheme.symbolKeyBackgroundColor
-        val bottomTextColor = mActiveTheme.symbolKeyTextColor
+        val topBg = applyKeyAlpha(mActiveTheme.numberKeyBackgroundColor)
+        val topTextColor = applyKeyAlpha(mActiveTheme.numberKeyTextColor)
+        val bottomBg = applyKeyAlpha(mActiveTheme.symbolKeyBackgroundColor)
+        val bottomTextColor = applyKeyAlpha(mActiveTheme.symbolKeyTextColor)
 
         val effectiveBottom = if (isKeyBorder && isKeyShadow) bottom - shadowDepth else bottom
         val midY = (top + effectiveBottom) / 2f
@@ -391,8 +403,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val isTopPressed = softKey.pressed && (lastTouchY < 0 || lastTouchY <= keyMidTouchY)
         val isBottomPressed = softKey.pressed && (lastTouchY > keyMidTouchY)
 
-        val activeTopBg = if (isTopPressed) mActiveTheme.numberKeyPressColor else topBg
-        val activeBottomBg = if (isBottomPressed) mActiveTheme.symbolKeyPressColor else bottomBg
+        val activeTopBg = applyKeyAlpha(if (isTopPressed) mActiveTheme.numberKeyPressColor else mActiveTheme.numberKeyBackgroundColor)
+        val activeBottomBg = applyKeyAlpha(if (isBottomPressed) mActiveTheme.symbolKeyPressColor else mActiveTheme.symbolKeyBackgroundColor)
 
         if (isKeyBorder && isKeyShadow) {
             val topShadowColor = darkenColor(topBg)
@@ -479,7 +491,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             ?: mActiveTheme.keyCustomOverrides[softKey.keyLabel]
             ?: mActiveTheme.keyCustomOverrides[softKey.code.toString()]
 
-        val background = when {
+        val background = applyKeyAlpha(when {
             override?.bgInt() != null -> override.bgInt()!!
             customColor != null -> customColor
             isEnterKey(softKey) -> mActiveTheme.accentKeyBackgroundColor
@@ -498,7 +510,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             isNumberKey(softKey) -> mActiveTheme.numberKeyBackgroundColor
             isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyBackgroundColor
             else -> mActiveTheme.keyBackgroundColor
-        }
+        })
 
         val isPressed = softKey.pressed || (mService?.hasSelection == true && softKey.code == InputModeSwitcher.USER_KEYCODE_SELECT_MODE)
         val shadowDepth = dp(2f).toInt().coerceAtLeast(1)
@@ -506,7 +518,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
         if (isKeyBorder) {
             if (isPressed) {
-                val pressColor = when {
+                val pressColor = applyKeyAlpha(when {
                     isEnterKey(softKey) -> mActiveTheme.accentKeyPressColor
                     isSpaceKey(softKey) -> mActiveTheme.spaceKeyPressHighlightColor
                     isDeleteKey(softKey) -> mActiveTheme.deleteKeyPressColor
@@ -519,7 +531,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     isNumberKey(softKey) -> mActiveTheme.numberKeyPressColor
                     isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyPressColor
                     else -> mActiveTheme.keyPressHighlightColor
-                }
+                })
                 val topCap = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = radius
@@ -528,7 +540,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                 }
                 topCap.draw(canvas)
             } else if (isKeyShadow) {
-                val shadowColor = darkenColor(background)
+                val shadowColor = applyKeyAlpha(darkenColor(background))
                 val shadowCap = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = radius
@@ -564,7 +576,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             flatCap.draw(canvas)
         }
 
-        val textColor = when {
+        val textColor = applyKeyAlpha(when {
             override?.textInt() != null -> override.textInt()!!
             isEnterKey(softKey) -> mActiveTheme.accentKeyTextColor
             isSpaceKey(softKey) -> mActiveTheme.spaceKeyTextColor
@@ -578,9 +590,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             isNumberKey(softKey) -> mActiveTheme.numberKeyTextColor
             isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyTextColor
             else -> mActiveTheme.keyTextColor
-        }
+        })
 
-        val smallSymbolColor = override?.symbolInt() ?: mActiveTheme.keySmallSymbolColor
+        val smallSymbolColor = applyKeyAlpha(override?.symbolInt() ?: mActiveTheme.keySmallSymbolColor)
 
 
         var keyLabel = if(InputModeSwitcher.isLower && InputModeSwitcher.isEnglish) softKey.keyLabel.lowercase() else softKey.keyLabel
@@ -954,14 +966,16 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         prefs.keyboardFontWeight.registerOnChangeListener(fontWeightChangeListener)
         prefs.keyBorder.registerOnChangeListener(keyBorderChangeListener)
         prefs.keyShadow.registerOnChangeListener(keyShadowChangeListener)
+        AppPrefs.getInstance().keyboardBlur.keyAlpha.registerOnChangeListener(keyAlphaChangeListener)
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         AppPrefs.getInstance().keyboardSetting.keyboardSymbol.unregisterOnChangeListener(symbolChangeListener)
         prefs.keyboardFontWeight.unregisterOnChangeListener(fontWeightChangeListener)
-        prefs.keyBorder.unregisterOnChangeListener(keyBorderChangeListener)
+        prefs.keyBorder.registerOnChangeListener(keyBorderChangeListener)
         prefs.keyShadow.unregisterOnChangeListener(keyShadowChangeListener)
+        AppPrefs.getInstance().keyboardBlur.keyAlpha.unregisterOnChangeListener(keyAlphaChangeListener)
         closing()
     }
 
