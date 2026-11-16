@@ -48,29 +48,9 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
     private val mSideSymbolsPinyin:List<SideSymbol>
     // 键盘、候选词界面上符号(T9左侧、手写右侧)、候选拼音ListView
     private val mRVLeftPrefix : SwipeRecyclerView = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
-    private val mLlAddSymbol : LinearLayout = LinearLayout(context).apply{
-        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT,
-            androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(4), dp(8), dp(4), dp(8))
-        }
-        gravity = Gravity.CENTER
-    }
 
     init {
         mSkbValue = skbValue
-        val ivAddSymbol = ImageView(context).apply {
-            setPadding(dp(6))
-            setImageResource(R.drawable.ic_menu_setting)
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            drawable?.setTint(ThemeManager.activeTheme.keyTextColor)
-        }
-        ivAddSymbol.setOnClickListener { _:View ->
-            val arguments = Bundle()
-            arguments.putInt("type", if(skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER) 1 else 0)
-            AppUtil.launchSettingsToPrefix(context!!, arguments)
-        }
-        mLlAddSymbol.addView(ivAddSymbol)
-        mRVLeftPrefix.addFooterView(mLlAddSymbol)
         val rawSymbols = if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER) DataBaseKT.getSideSymbolsNumber()
         else DataBaseKT.getSideSymbolsPinyin()
         val defaultSymbols = if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER) {
@@ -178,29 +158,13 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         updateSymbolListView()
     }
 
-    private var lastIsPrefixs: Boolean? = null
-
     //更新符号显示,九宫格左侧符号栏
     fun updateSymbolListView() {
-        val isLx17 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-        val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-        val isHorizontal = isLx17 && prefixMode == Lx17PrefixMode.Bottom
-        if (isHorizontal) {
-            mLlAddSymbol.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(36), androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT).apply {
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-        } else {
-            mLlAddSymbol.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT, androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(4), dp(8), dp(4), dp(8))
-            }
-        }
-
         var prefixs = DictDecoder.prefixs
         val isPrefixs = prefixs.isNotEmpty()
         if (!isPrefixs) { // 无候选拼音显示中文符号
             prefixs = mSideSymbolsPinyin.map { it.symbolKey }.toTypedArray()
         }
-        mLlAddSymbol.visibility = if (isPrefixs) View.GONE else View.VISIBLE
 
         mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
             if (!isPrefixs) {
@@ -221,9 +185,13 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
 
         val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
         if (existingAdapter != null) {
-            existingAdapter.updateData(prefixs)
+            existingAdapter.updateData(prefixs, isPrefixs)
         } else {
-            val adapter = PrefixAdapter(context, prefixs)
+            val adapter = PrefixAdapter(context, prefixs, isPrefixs) {
+                val arguments = Bundle()
+                arguments.putInt("type", if (mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER) 1 else 0)
+                AppUtil.launchSettingsToPrefix(context, arguments)
+            }
             mRVLeftPrefix.setAdapter(adapter)
         }
     }

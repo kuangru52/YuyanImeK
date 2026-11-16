@@ -65,12 +65,6 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
     private lateinit var mCandidatesAdapter: CandidatesAdapter
     private var mRVLeftPrefix = inflate(getContext(), R.layout.sdk_view_rv_prefix, null) as SwipeRecyclerView
     private var isLoadingMore = false // 正在加载更多
-    private val mLlAddSymbol : LinearLayout = LinearLayout(context).apply{
-        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT, androidx.recyclerview.widget.RecyclerView.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(4), dp(8), dp(4), dp(8))
-        }
-        gravity = Gravity.CENTER
-    }
 
     private var mDeleteHandler: Handler? = null
     private val mRepeatDeleteRunnable = object : Runnable {
@@ -101,19 +95,6 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
 
     init {
         initView(context)
-        val ivAddSymbol = ImageView(context).apply {
-            setPadding(dp(6))
-            setImageResource(R.drawable.ic_menu_setting)
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            drawable?.setTint(activeTheme.keyTextColor)
-        }
-        ivAddSymbol.setOnClickListener { _:View ->
-            val arguments = Bundle()
-            arguments.putInt("type", 0)
-            AppUtil.launchSettingsToPrefix(context, arguments)
-        }
-        mLlAddSymbol.addView(ivAddSymbol)
-        mRVLeftPrefix.addFooterView(mLlAddSymbol)
         val rawSymbols = DataBaseKT.getSideSymbolsPinyin()
         val defaultSymbols = listOf("，", "。", "？", "！", "～", "：", "；", ".").map { SideSymbol(it, it) }
         mSideSymbolsPinyin = rawSymbols.ifEmpty { defaultSymbols }
@@ -271,7 +252,6 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
         if (!isPrefixs) { // 无候选拼音显示中文符号
             prefixs = mSideSymbolsPinyin.map { (symbolKey) -> symbolKey }.toTypedArray()
         }
-        mLlAddSymbol.visibility = if (isPrefixs) View.GONE else View.VISIBLE
 
         mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
             if (isPrefixs) {
@@ -288,9 +268,13 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
 
         val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
         if (existingAdapter != null) {
-            existingAdapter.updateData(prefixs)
+            existingAdapter.updateData(prefixs, isPrefixs)
         } else {
-            val adapter = PrefixAdapter(context, prefixs)
+            val adapter = PrefixAdapter(context, prefixs, isPrefixs) {
+                val arguments = Bundle()
+                arguments.putInt("type", 0)
+                AppUtil.launchSettingsToPrefix(context, arguments)
+            }
             mRVLeftPrefix.setAdapter(adapter)
         }
     }
