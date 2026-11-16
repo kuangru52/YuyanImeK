@@ -17,6 +17,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
@@ -859,15 +860,16 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 } catch (_: Exception) {}
             }
         }
-        applyThemeLogo(ivMenu)
-        applyThemeLogo(ivCandidateLogo)
+        applyThemeLogo(ivMenu, activeTheme.accentKeyBackgroundColor)
+        applyThemeLogo(ivCandidateLogo, activeTheme.accentKeyBackgroundColor)
     }
 
-    private fun applyThemeLogo(view: ImageView?) {
+    private fun applyThemeLogo(view: ImageView?, accentColor: Int) {
         view ?: return
-        view.setImageResource(R.drawable.ic_sdk_launcher)
+        view.setImageResource(R.drawable.ic_sdk_launcher_transparent)
         view.background = null
-        clearLogoTint(view)
+        val safeColor = if (accentColor == Color.TRANSPARENT || accentColor == 0) 0xff10B981.toInt() else accentColor
+        view.imageTintList = ColorStateList.valueOf(safeColor)
     }
 
     private fun applyCircleBackground(view: ImageView, bgColor: Int, textColor: Int) {
