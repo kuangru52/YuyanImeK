@@ -116,13 +116,19 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         }
         if (!::inputView.isInitialized) inputView = InputView(baseContext, this)
         mInputView = inputView
+        if (inputView.parent != null) {
+            (inputView.parent as? android.view.ViewGroup)?.removeView(inputView)
+        }
         return inputView
     }
 
     override fun onCreateCandidatesView(): View {
-        if(!::candidateView.isInitialized)candidateView = CandidateView(baseContext, this)
-        if(isHardwareKeyboard) mInputView = candidateView
+        if (!::candidateView.isInitialized) candidateView = CandidateView(baseContext, this)
+        if (isHardwareKeyboard) mInputView = candidateView
         currentInputConnection?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_MONITOR)
+        if (candidateView.parent != null) {
+            (candidateView.parent as? android.view.ViewGroup)?.removeView(candidateView)
+        }
         return candidateView
     }
 
