@@ -409,13 +409,13 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         mCandidatesMenuContainer.addView(mLlMenuHolder)
         mCandidatesMenuContainer.addView(mMenuRightArrowBtn)
 
-        mLlContainer.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, menuHeight, 0f)
-        mLlMenuHolder.layoutParams = LinearLayout.LayoutParams(0, menuHeight, 1f)
+        mLlContainer.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 0f)
+        mLlMenuHolder.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
 
         mLlMenuHolder.removeAllViews()
         mLlMenuHolder.addView(mRVContainerMenu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, menuHeight, 0f))
         if (::mRVCandidates.isInitialized) {
-            mLlMenuHolder.addView(mRVCandidates, LinearLayout.LayoutParams(0, menuHeight, 1f).apply {
+            mLlMenuHolder.addView(mRVCandidates, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 marginStart = dp(4)
                 marginEnd = dp(4)
             })
