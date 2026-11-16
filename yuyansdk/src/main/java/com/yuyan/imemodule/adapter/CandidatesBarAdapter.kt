@@ -72,9 +72,10 @@ class CandidatesBarAdapter(context: Context?) :
             view.background = bg
             view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
             lp?.let {
-                val verticalMargin = view.dp(3.5f).toInt()
+                val topMargin = view.dp(2f).toInt()
+                val bottomMargin = view.dp(5f).toInt()
                 val sideMargin = view.dp(4f).toInt()
-                it.setMargins(sideMargin, verticalMargin, sideMargin, verticalMargin)
+                it.setMargins(sideMargin, topMargin, sideMargin, bottomMargin)
                 view.layoutParams = it
             }
         } else {
