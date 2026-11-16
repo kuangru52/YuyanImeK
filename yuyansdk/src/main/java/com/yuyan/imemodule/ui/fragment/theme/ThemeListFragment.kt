@@ -249,8 +249,9 @@ class ThemeListFragment : Fragment() {
 
     private fun selectTheme(theme: Theme) {
         if (followSystemDayNightTheme) {
+            val isDark = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(requireContext())
             lifecycleScope.launch {
-                ThemeManager.setDayNightModeTheme(theme)
+                ThemeManager.setDayNightModeTheme(theme, isDark)
                 updateSelectedThemes()
             }
             return
