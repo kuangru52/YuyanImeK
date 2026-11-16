@@ -66,8 +66,7 @@ class CandidatesAdapter(context: Context?) :
                     setColor(activeTheme.keyBackgroundColor)
                 }
                 view.background = bg
-                val padTop = view.dp(2f).toInt()
-                view.setPadding(view.dp(12f).toInt(), padTop, view.dp(12f).toInt(), 0)
+                view.setPadding(view.dp(12f).toInt(), view.dp(6f).toInt(), view.dp(12f).toInt(), view.dp(6f).toInt())
                 val m = view.dp(3f).toInt()
                 lp.setMargins(m, m, m, m)
                 view.layoutParams = lp
