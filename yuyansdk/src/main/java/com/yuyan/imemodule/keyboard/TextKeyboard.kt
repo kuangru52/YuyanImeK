@@ -274,9 +274,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     }
                     canvas?.let {
                         if (InputModeSwitcher.isTextEditSkb) {
-                            drawTextEditKey(it, softKey, keyXMargin, keyYMargin.toInt())
+                            drawTextEditKey(it, softKey, keyXMargin, keyYMargin)
                         } else {
-                            drawSoftKey(it, softKey, keyXMargin, keyYMargin.toInt())
+                            drawSoftKey(it, softKey, keyXMargin, keyYMargin)
                         }
                     }
                 }
@@ -356,8 +356,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     }
 
     private fun isAlphaInputKey(softKey: SoftKey): Boolean {
-        if (softKey.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) return false
-        return !isNumberKey(softKey) && !isEnterKey(softKey) && !isSpaceKey(softKey) && !isDeleteKey(softKey) &&
+        return softKey.code != InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM &&
+               !isNumberKey(softKey) && !isEnterKey(softKey) && !isSpaceKey(softKey) && !isDeleteKey(softKey) &&
                !isSymbolKey(softKey) && !isSideSymbolKey(softKey) &&
                !isClearKey(softKey) && !isReturnKey(softKey) && !isAtKey(softKey) && !isShiftKey(softKey) && !isDotKey(softKey)
     }
@@ -657,7 +657,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         } else {
             when (weightLevel) {
                 1 -> {
-                    paint.typeface = if (customTypeface != null) customTypeface else Typeface.create("sans-serif-light", Typeface.NORMAL)
+                    paint.typeface = customTypeface ?: Typeface.create("sans-serif-light", Typeface.NORMAL)
                     paint.isFakeBoldText = false
                 }
                 2 -> {
@@ -665,11 +665,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     paint.isFakeBoldText = false
                 }
                 3 -> {
-                    paint.typeface = if (customTypeface != null) customTypeface else Typeface.DEFAULT_BOLD
+                    paint.typeface = customTypeface ?: Typeface.DEFAULT_BOLD
                     paint.isFakeBoldText = false
                 }
                 4, 5 -> {
-                    paint.typeface = if (customTypeface != null) customTypeface else Typeface.DEFAULT_BOLD
+                    paint.typeface = customTypeface ?: Typeface.DEFAULT_BOLD
                     paint.isFakeBoldText = true
                 }
                 else -> {
