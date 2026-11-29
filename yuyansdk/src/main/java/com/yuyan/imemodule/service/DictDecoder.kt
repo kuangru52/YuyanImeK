@@ -209,7 +209,7 @@ object DictDecoder {
                     }
                     count
                 } else 0
-                val realRimeIndex = (rawRimeIndex - englishOffset).coerceAtLeast(0)
+                val realRimeIndex = (realIndexToPass - englishOffset).coerceAtLeast(0)
 
                 val selectedWord = RimeEngine.selectCandidate(realRimeIndex)
                 activeStrokeFilter = 0 // 选择候选词后重置笔画筛选
