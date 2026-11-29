@@ -68,15 +68,10 @@ class Rime(fullCheck: Boolean) {
         val compositionText: String
             get() = composition?.preedit ?: ""
 
-        private var currentPageSize = -1
-
         @JvmStatic
         fun processKey(keycode: Int, mask: Int): Boolean {
             if (keycode <= 0 || keycode == 0xffffff) return false
-            if (currentPageSize != 100) {
-                setRimePageSize(100)
-                currentPageSize = 100
-            }
+            setRimePageSize(100)
             return processRimeKey(keycode, mask).also {
                 updateContext()
             }

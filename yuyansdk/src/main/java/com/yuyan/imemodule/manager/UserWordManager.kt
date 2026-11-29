@@ -97,11 +97,6 @@ object UserWordManager {
                 }
             }
 
-            dir.listFiles()?.forEach { file ->
-                if (file.name.contains("userdb") || file.name.endsWith(".userdb.txt")) {
-                    runCatching { file.deleteRecursively() }
-                }
-            }
             if (reloadSchema) {
                 com.yuyan.inputmethod.RimeEngine.selectSchema(com.yuyan.inputmethod.RimeEngine.getCurrentRimeSchema())
             }
