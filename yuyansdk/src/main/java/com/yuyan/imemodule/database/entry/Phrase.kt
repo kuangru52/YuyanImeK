@@ -2,9 +2,17 @@ package com.yuyan.imemodule.database.entry
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "phrase")
+@Entity(
+    tableName = "phrase",
+    indices = [
+        Index(value = ["t9"]),
+        Index(value = ["qwerty"]),
+        Index(value = ["lx17"])
+    ]
+)
 data class Phrase(
     @PrimaryKey
     @ColumnInfo(name = "content")

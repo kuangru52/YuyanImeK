@@ -49,6 +49,21 @@ class CandidatesAdapter(context: Context?) :
         return SymbolHolder(view)
     }
 
+    private var activeBgDrawable: GradientDrawable? = null
+    private var activeBgColor: Int = 0
+
+    private fun getActiveBgDrawable(color: Int, radiusPx: Float): GradientDrawable {
+        if (activeBgDrawable == null || activeBgColor != color) {
+            activeBgColor = color
+            activeBgDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+                setColor(color)
+            }
+        }
+        return activeBgDrawable!!
+    }
+
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         if (position in DictDecoder.candidates.indices) {
             holder.textView.text = DictDecoder.candidates[position].text
@@ -60,12 +75,7 @@ class CandidatesAdapter(context: Context?) :
             lp.flexBasisPercent = -1f // Use wrap_content so multi-character phrases never get clipped
 
             if (position == 0) {
-                val bg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = view.dp(6f)
-                    setColor(activeTheme.keyBackgroundColor)
-                }
-                view.background = bg
+                view.background = getActiveBgDrawable(activeTheme.keyBackgroundColor, view.dp(6f))
                 view.setPadding(view.dp(12f).toInt(), view.dp(6f).toInt(), view.dp(12f).toInt(), view.dp(6f).toInt())
                 val m = view.dp(3f).toInt()
                 lp.setMargins(m, m, m, m)

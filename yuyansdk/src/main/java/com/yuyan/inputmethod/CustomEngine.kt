@@ -148,10 +148,19 @@ object CustomEngine {
             // 2. 查询 9键(34944)、LX17(GXXD/gxxd) 或 26键(dizhi) 精确匹配短语
             val matchedPhrases = phraseCache.getOrPut(cleanText) {
                 runCatching {
-                    DataBaseKT.instance.phraseDao().query(cleanText)
-                        .ifEmpty { DataBaseKT.instance.phraseDao().query(cleanText.uppercase()) }
-                        .ifEmpty { DataBaseKT.instance.phraseDao().query(lowerCleanText) }
-                        .map { it.content }
+                    val dao = DataBaseKT.instance.phraseDao()
+                    val res = dao.query(cleanText)
+                    if (res.isNotEmpty()) return@runCatching res.map { it.content }
+                    val upper = cleanText.uppercase()
+                    if (upper != cleanText) {
+                        val resUpper = dao.query(upper)
+                        if (resUpper.isNotEmpty()) return@runCatching resUpper.map { it.content }
+                    }
+                    if (lowerCleanText != cleanText && lowerCleanText != upper) {
+                        val resLower = dao.query(lowerCleanText)
+                        if (resLower.isNotEmpty()) return@runCatching resLower.map { it.content }
+                    }
+                    emptyList()
                 }.getOrDefault(emptyList())
             }
             phrases.addAll(matchedPhrases)

@@ -23,7 +23,7 @@ import com.yuyan.imemodule.database.entry.UserWord
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 
-@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class, UserWord::class, QuickPhrase::class], version = 9, exportSchema = false)
+@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class, UserWord::class, QuickPhrase::class], version = 10, exportSchema = false)
 abstract class DataBaseKT : RoomDatabase() {
     abstract fun sideSymbolDao(): SideSymbolDao
     abstract fun clipboardDao(): ClipboardDao
@@ -100,6 +100,17 @@ abstract class DataBaseKT : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_user_word_t9 ON user_word (isEnabled, t9)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_user_word_pinyinHead ON user_word (isEnabled, pinyinHead)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_user_word_word ON user_word (isEnabled, word)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_phrase_t9 ON phrase (t9)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_phrase_qwerty ON phrase (qwerty)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_phrase_lx17 ON phrase (lx17)")
+            }
+        }
+
         val instance = Room.databaseBuilder(Launcher.instance.context, DataBaseKT::class.java, "ime_db")
             .allowMainThreadQueries()
             .fallbackToDestructiveMigration()
@@ -110,6 +121,8 @@ abstract class DataBaseKT : RoomDatabase() {
             .addMigrations(MIGRATION_5_6)
             .addMigrations(MIGRATION_6_7)
             .addMigrations(MIGRATION_7_8)
+            .addMigrations(MIGRATION_8_9)
+            .addMigrations(MIGRATION_9_10)
             .addMigrations(MIGRATION_8_9)
             .addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {

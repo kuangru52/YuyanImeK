@@ -3,7 +3,6 @@ package com.yuyan.inputmethod.core
 import android.content.Context
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
-import kotlin.system.measureTimeMillis
 
 class Rime(fullCheck: Boolean) {
 
@@ -40,15 +39,11 @@ class Rime(fullCheck: Boolean) {
         }
 
         fun updateStatus() {
-            measureTimeMillis {
-                mStatus = getRimeStatus() ?: RimeStatus()
-            }
+            mStatus = getRimeStatus() ?: RimeStatus()
         }
 
         fun updateContext() {
-            measureTimeMillis {
-                mContext = getRimeContext() ?: RimeContext()
-            }
+            mContext = getRimeContext() ?: RimeContext()
             updateStatus()
         }
 
@@ -73,10 +68,15 @@ class Rime(fullCheck: Boolean) {
         val compositionText: String
             get() = composition?.preedit ?: ""
 
+        private var currentPageSize = -1
+
         @JvmStatic
         fun processKey(keycode: Int, mask: Int): Boolean {
             if (keycode <= 0 || keycode == 0xffffff) return false
-            setRimePageSize(100)
+            if (currentPageSize != 100) {
+                setRimePageSize(100)
+                currentPageSize = 100
+            }
             return processRimeKey(keycode, mask).also {
                 updateContext()
             }

@@ -53,6 +53,21 @@ class CandidatesBarAdapter(context: Context?) :
         return SymbolHolder(view)
     }
 
+    private var activeBgDrawable: GradientDrawable? = null
+    private var activeBgColor: Int = 0
+
+    private fun getActiveBgDrawable(color: Int, radiusPx: Float): GradientDrawable {
+        if (activeBgDrawable == null || activeBgColor != color) {
+            activeBgColor = color
+            activeBgDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+                setColor(color)
+            }
+        }
+        return activeBgDrawable!!
+    }
+
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         if (DictDecoder.isCandidatesEmpty || (position !in DictDecoder.candidates.indices)) return
         holder.textView.text = DictDecoder.candidates[position].text
@@ -66,12 +81,7 @@ class CandidatesBarAdapter(context: Context?) :
         val activePosition = if (mActiveCandNo > 0) mActiveCandNo - 1 else 0
 
         if (position == activePosition) {
-            val bg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = view.dp(6f)
-                setColor(activeTheme.keyBackgroundColor)
-            }
-            view.background = bg
+            view.background = getActiveBgDrawable(activeTheme.keyBackgroundColor, view.dp(6f))
             view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
             lp?.let {
                 val verticalMargin = view.dp(5f).toInt()

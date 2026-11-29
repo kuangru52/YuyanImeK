@@ -69,7 +69,7 @@ object UserWordManager {
      * 2. 细胞词库 (搜狗.scel / QQ.qcel / 百度.bdict) 保持在 SQLite 数据库中由 CustomEngine 高速索引出词，
      *    不刷入 custom_phrase.txt，实现与 Xime 架构一致的解耦、轻量与零权重污染！
      */
-    fun syncCustomPhraseFile() {
+    fun syncCustomPhraseFile(reloadSchema: Boolean = false) {
         try {
             com.yuyan.inputmethod.CustomEngine.clearCache()
             val dir = File(CustomConstant.RIME_DICT_PATH)
@@ -102,7 +102,9 @@ object UserWordManager {
                     runCatching { file.deleteRecursively() }
                 }
             }
-            com.yuyan.inputmethod.RimeEngine.selectSchema(com.yuyan.inputmethod.RimeEngine.getCurrentRimeSchema())
+            if (reloadSchema) {
+                com.yuyan.inputmethod.RimeEngine.selectSchema(com.yuyan.inputmethod.RimeEngine.getCurrentRimeSchema())
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }

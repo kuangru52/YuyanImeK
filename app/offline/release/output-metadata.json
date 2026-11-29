@@ -11,9 +11,9 @@
       "type": "SINGLE",
       "filters": [],
       "attributes": [],
-      "versionCode": 2026112320,
-      "versionName": "K84",
-      "outputFile": "YuyanImeK-K84_2026112320_release.apk"
+      "versionCode": 2026112909,
+      "versionName": "K91",
+      "outputFile": "YuyanImeK-K91_2026112909_release.apk"
     }
   ],
   "elementType": "File",
@@ -22,14 +22,14 @@
       "minApi": 28,
       "maxApi": 30,
       "baselineProfiles": [
-        "baselineProfiles/1/YuyanImeK-K84_2026112320_release.dm"
+        "baselineProfiles/1/YuyanImeK-K91_2026112909_release.dm"
       ]
     },
     {
       "minApi": 31,
       "maxApi": 2147483647,
       "baselineProfiles": [
-        "baselineProfiles/0/YuyanImeK-K84_2026112320_release.dm"
+        "baselineProfiles/0/YuyanImeK-K91_2026112909_release.dm"
       ]
     }
   ],

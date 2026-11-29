@@ -2,12 +2,20 @@ package com.yuyan.imemodule.database.entry
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
  * 用户自造词实体
  */
-@Entity(tableName = "user_word")
+@Entity(
+    tableName = "user_word",
+    indices = [
+        Index(value = ["isEnabled", "t9"]),
+        Index(value = ["isEnabled", "pinyinHead"]),
+        Index(value = ["isEnabled", "word"])
+    ]
+)
 data class UserWord(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

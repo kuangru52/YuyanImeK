@@ -19,22 +19,51 @@ object InputFeedbacks {
     private val soundStartTime by AppPrefs.getInstance().internal.soundStartTime
     private val soundEndTime by AppPrefs.getInstance().internal.soundEndTime
 
+    private val soundStartTimePref = AppPrefs.getInstance().internal.soundStartTime
+    private val soundEndTimePref = AppPrefs.getInstance().internal.soundEndTime
+
+    @Volatile private var cachedStartMinutes: Int = -1
+    @Volatile private var cachedEndMinutes: Int = -1
+
+    private fun getParsedStartMinutes(): Int {
+        if (cachedStartMinutes < 0) {
+            cachedStartMinutes = runCatching {
+                val parts = soundStartTime.split(":")
+                parts[0].toInt() * 60 + parts[1].toInt()
+            }.getOrDefault(0)
+        }
+        return cachedStartMinutes
+    }
+
+    private fun getParsedEndMinutes(): Int {
+        if (cachedEndMinutes < 0) {
+            cachedEndMinutes = runCatching {
+                val parts = soundEndTime.split(":")
+                parts[0].toInt() * 60 + parts[1].toInt()
+            }.getOrDefault(1439)
+        }
+        return cachedEndMinutes
+    }
+
+    private fun invalidateTimeRangeCache() {
+        cachedStartMinutes = -1
+        cachedEndMinutes = -1
+    }
+
     private fun isCurrentTimeInSoundRange(): Boolean {
         if (!soundTimeRangeEnable) return true
         return try {
-            val calendar = java.util.Calendar.getInstance()
-            val currentMinutes = calendar[java.util.Calendar.HOUR_OF_DAY] * 60 + calendar[java.util.Calendar.MINUTE]
+            val now = System.currentTimeMillis()
+            val tzOffset = java.util.TimeZone.getDefault().getOffset(now)
+            val localMinutes = (((now + tzOffset) / 60000) % 1440).toInt()
 
-            val startParts = soundStartTime.split(":")
-            val startMinutes = startParts[0].toInt() * 60 + startParts[1].toInt()
-
-            val endParts = soundEndTime.split(":")
-            val endMinutes = endParts[0].toInt() * 60 + endParts[1].toInt()
+            val startMinutes = getParsedStartMinutes()
+            val endMinutes = getParsedEndMinutes()
 
             if (startMinutes <= endMinutes) {
-                currentMinutes in startMinutes..endMinutes
+                localMinutes in startMinutes..endMinutes
             } else {
-                currentMinutes >= startMinutes || currentMinutes <= endMinutes
+                localMinutes >= startMinutes || localMinutes <= endMinutes
             }
         } catch (_: Exception) {
             true
@@ -64,11 +93,13 @@ object InputFeedbacks {
     private val soundMap = mutableMapOf<String, Int>()
 
     init {
-        // 监控并广播偏好项变更，当用户切换音效方案时自动预加载音效资源
+        // 监控并广播偏好项变更，当用户切换音效方案或打字时间段时自动刷新缓存
         soundEffectStandardPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectSpaceBarPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectDeletePref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectReturnPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
+        soundStartTimePref.registerOnChangeListener { _, _ -> invalidateTimeRangeCache() }
+        soundEndTimePref.registerOnChangeListener { _, _ -> invalidateTimeRangeCache() }
     }
 
     private fun loadSoundFromAssets(fileName: String): Int {

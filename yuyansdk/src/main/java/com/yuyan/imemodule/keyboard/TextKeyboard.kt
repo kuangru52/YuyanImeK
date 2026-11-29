@@ -48,6 +48,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private var mNormalKeyTextSize = 0   //正常按键的文本大小
     private var mNormalKeyTextSizeSmall = 0  //正常按键的文本大小(小值)
     private val mPaint: Paint = Paint()   //绘制按键的画笔
+    private val mSharedCapDrawable = GradientDrawable()
     private val mFmi: FontMetricsInt
     private var isKeyBorder = false // 启用按键边框
     private var isKeyShadow = false // 启用按键阴影
@@ -279,6 +280,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val keyXMargin = mSoftKeyboard!!.keyXMargin
             val keyYMargin = mSoftKeyboard!!.keyYMargin
             val lastRowTop = mSoftKeyboard!!.mKeyRows.lastOrNull()?.firstOrNull()?.mTop ?: Int.MAX_VALUE
+
+            val isCornerAdaptEnabled = prefs.bottomKeyCornerAdaptEnable.getValue()
+            val isTouchBottom = isCornerAdaptEnabled && DevicesUtils.isKeyboardTouchingScreenBottom(this@TextKeyboard)
+            val detectedScreenRadiusPx = if (isTouchBottom) DevicesUtils.getScreenBottomCornerRadiusPx(this@TextKeyboard) else 0f
+
             for (softKeys in mSoftKeyboard!!.mKeyRows) {
                 for (softKey in softKeys) {
                     val isLastRow = softKey.mTop >= lastRowTop - 2
@@ -293,7 +299,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                         if (InputModeSwitcher.isTextEditSkb) {
                             drawTextEditKey(it, softKey, keyXMargin, keyYMargin)
                         } else {
-                            drawSoftKey(it, softKey, keyXMargin, keyYMargin)
+                            drawSoftKey(it, softKey, keyXMargin, keyYMargin, isTouchBottom, detectedScreenRadiusPx)
                         }
                     }
                 }
@@ -426,39 +432,35 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val topShadowColor = darkenColor(topBg)
             val bottomShadowColor = darkenColor(bottomBg)
 
-            val topShadowCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setColor(topShadowColor)
-                setBounds(left, top + shadowDepth, right, midY.toInt() + shadowDepth)
-            }
-            topShadowCap.draw(canvas)
+            mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+            mSharedCapDrawable.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            mSharedCapDrawable.setColor(topShadowColor)
+            mSharedCapDrawable.setStroke(0, 0)
+            mSharedCapDrawable.setBounds(left, top + shadowDepth, right, midY.toInt() + shadowDepth)
+            mSharedCapDrawable.draw(canvas)
 
-            val bottomShadowCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                setColor(bottomShadowColor)
-                setBounds(left, midY.toInt() + shadowDepth, right, bottom)
-            }
-            bottomShadowCap.draw(canvas)
+            mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+            mSharedCapDrawable.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            mSharedCapDrawable.setColor(bottomShadowColor)
+            mSharedCapDrawable.setStroke(0, 0)
+            mSharedCapDrawable.setBounds(left, midY.toInt() + shadowDepth, right, bottom)
+            mSharedCapDrawable.draw(canvas)
         }
 
         if (isKeyBorder) {
-            val topCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setColor(activeTopBg)
-                setBounds(left, top, right, midY.toInt())
-            }
-            topCap.draw(canvas)
+            mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+            mSharedCapDrawable.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            mSharedCapDrawable.setColor(activeTopBg)
+            mSharedCapDrawable.setStroke(0, 0)
+            mSharedCapDrawable.setBounds(left, top, right, midY.toInt())
+            mSharedCapDrawable.draw(canvas)
 
-            val bottomCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                setColor(activeBottomBg)
-                setBounds(left, midY.toInt(), right, effectiveBottom)
-            }
-            bottomCap.draw(canvas)
+            mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+            mSharedCapDrawable.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+            mSharedCapDrawable.setColor(activeBottomBg)
+            mSharedCapDrawable.setStroke(0, 0)
+            mSharedCapDrawable.setBounds(left, midY.toInt(), right, effectiveBottom)
+            mSharedCapDrawable.draw(canvas)
         }
 
         // 4. 绘制中间精细分割线
@@ -490,7 +492,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         canvas.drawText(bottomText, bottomTextX, bottomTextY, mPaint)
     }
 
-    private fun drawSoftKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int) {
+    private fun drawSoftKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int, isTouchBottom: Boolean = false, detectedScreenRadiusPx: Float = 0f) {
         if (softKey.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) {
             drawSplitNumSymKey(canvas, softKey, keyXMargin, keyYMargin)
             return
@@ -548,9 +550,6 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
         val env = EnvironmentSingleton.instance
         val isFloat = env.keyboardModeFloat
-        val isCornerAdaptEnabled = prefs.bottomKeyCornerAdaptEnable.getValue()
-        val isTouchBottom = isCornerAdaptEnabled && DevicesUtils.isKeyboardTouchingScreenBottom(this)
-        val detectedScreenRadiusPx = if (isTouchBottom) DevicesUtils.getScreenBottomCornerRadiusPx(this) else 0f
 
         val isBottomLeftKey = (!isFloat && isBottomRow && isLeftEdge)
         val isBottomRightKey = (!isFloat && isBottomRow && isRightEdge)
@@ -586,53 +585,49 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyPressColor
                     else -> mActiveTheme.keyPressHighlightColor
                 })
-                val topCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = radii
-                    setColor(pressColor)
-                    setBounds(left, top + shadowDepth, right, bottom)
-                }
-                topCap.draw(canvas)
+                mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+                mSharedCapDrawable.cornerRadii = radii
+                mSharedCapDrawable.setColor(pressColor)
+                mSharedCapDrawable.setStroke(0, 0)
+                mSharedCapDrawable.setBounds(left, top + shadowDepth, right, bottom)
+                mSharedCapDrawable.draw(canvas)
             } else if (isKeyShadow) {
                 val shadowColor = applyKeyAlpha(darkenColor(background))
-                val shadowCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = radii
-                    setColor(shadowColor)
-                    setBounds(left, top + shadowDepth, right, bottom)
-                }
-                shadowCap.draw(canvas)
+                mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+                mSharedCapDrawable.cornerRadii = radii
+                mSharedCapDrawable.setColor(shadowColor)
+                mSharedCapDrawable.setStroke(0, 0)
+                mSharedCapDrawable.setBounds(left, top + shadowDepth, right, bottom)
+                mSharedCapDrawable.draw(canvas)
 
-                val topCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = radii
-                    setColor(background)
-                    setBounds(left, top, right, bottom - shadowDepth)
-                }
-                topCap.draw(canvas)
+                mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+                mSharedCapDrawable.cornerRadii = radii
+                mSharedCapDrawable.setColor(background)
+                mSharedCapDrawable.setStroke(0, 0)
+                mSharedCapDrawable.setBounds(left, top, right, bottom - shadowDepth)
+                mSharedCapDrawable.draw(canvas)
             } else {
                 val isBlurActive = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue()
-                val flatCap = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadii = radii
-                    setColor(background)
-                    if (isBlurActive) {
-                        val strokeColor = if (mActiveTheme.isDark) 0x1AFFFFFF.toInt() else 0x12000000.toInt()
-                        setStroke(dp(1), strokeColor)
-                    }
-                    setBounds(left, top, right, bottom)
+                mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+                mSharedCapDrawable.cornerRadii = radii
+                mSharedCapDrawable.setColor(background)
+                if (isBlurActive) {
+                    val strokeColor = if (mActiveTheme.isDark) 0x1AFFFFFF.toInt() else 0x12000000.toInt()
+                    mSharedCapDrawable.setStroke(dp(1), strokeColor)
+                } else {
+                    mSharedCapDrawable.setStroke(0, 0)
                 }
-                flatCap.draw(canvas)
+                mSharedCapDrawable.setBounds(left, top, right, bottom)
+                mSharedCapDrawable.draw(canvas)
             }
         } else if (isEnterKey(softKey) || isReturnKey(softKey)) {
             val enterBg = mActiveTheme.accentKeyBackgroundColor
-            val flatCap = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = radii
-                setColor(enterBg)
-                setBounds(left, top, right, bottom)
-            }
-            flatCap.draw(canvas)
+            mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
+            mSharedCapDrawable.cornerRadii = radii
+            mSharedCapDrawable.setColor(enterBg)
+            mSharedCapDrawable.setStroke(0, 0)
+            mSharedCapDrawable.setBounds(left, top, right, bottom)
+            mSharedCapDrawable.draw(canvas)
         }
 
         val textColor = when {
