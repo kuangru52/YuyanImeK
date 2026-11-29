@@ -11,9 +11,9 @@
       "type": "SINGLE",
       "filters": [],
       "attributes": [],
-      "versionCode": 2026112911,
+      "versionCode": 2026112912,
       "versionName": "K91",
-      "outputFile": "YuyanImeK-K91_2026112911_release.apk"
+      "outputFile": "YuyanImeK-K91_2026112912_release.apk"
     }
   ],
   "elementType": "File",
@@ -22,14 +22,14 @@
       "minApi": 28,
       "maxApi": 30,
       "baselineProfiles": [
-        "baselineProfiles/1/YuyanImeK-K91_2026112911_release.dm"
+        "baselineProfiles/1/YuyanImeK-K91_2026112912_release.dm"
       ]
     },
     {
       "minApi": 31,
       "maxApi": 2147483647,
       "baselineProfiles": [
-        "baselineProfiles/0/YuyanImeK-K91_2026112911_release.dm"
+        "baselineProfiles/0/YuyanImeK-K91_2026112912_release.dm"
       ]
     }
   ],

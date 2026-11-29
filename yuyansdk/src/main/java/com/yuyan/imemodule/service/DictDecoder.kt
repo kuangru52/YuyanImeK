@@ -267,7 +267,7 @@ object DictDecoder {
             return
         }
 
-        isAssociate = false
+        isAssociate = showComposition.isBlank()
         var filtered = filterCandidatesByStroke(candidates, activeStrokeFilter)
         filtered = filterRareCandidates(filtered)
         updateCandidatesValue(filtered)
