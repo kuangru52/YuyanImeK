@@ -186,13 +186,18 @@ class PrefixAdapter(
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
 
-            // 严格判断是否为真正的顶筛模式 (Top Filter Mode: 乱序17顶筛、拼音全键/小鹤双拼首笔筛选)
-            val isTopFilterMode = isPrefixs ||
-                    (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) ||
-                    (isQwertyPinyin && isStrokeFilterEnabled)
+            // 严格区分顶筛模式与左筛、中筛、底筛模式
+            val isTopFilterMode = if (isLx17) {
+                prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top
+            } else if (isQwertyPinyin) {
+                isStrokeFilterEnabled
+            } else {
+                isHorizontal && isPrefixs
+            }
 
             if (isTopFilterMode) {
-                // 1. 顶筛模式：专属绘制 5 个 14dp 圆角胶囊型按键
+                // 1. 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
+                // 专属绘制 5 个带清晰 14dp 圆角与外框的独立胶囊型按键
                 val itemWidth = getItemWidth(rv)
                 val itemMargin = (2 * density).toInt()
                 val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
@@ -204,17 +209,31 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 holder.tvSymbolType.gravity = Gravity.CENTER
 
+                val capsuleFillColor = if (isSelected) {
+                    theme.accentKeyBackgroundColor
+                } else {
+                    val bg = theme.sideSymbolKeyBackgroundColor
+                    if (bg != 0 && (bg and 0xFF000000.toInt()) != 0) {
+                        bg
+                    } else if (theme.keyBackgroundColor != 0 && (theme.keyBackgroundColor and 0xFF000000.toInt()) != 0) {
+                        theme.keyBackgroundColor
+                    } else {
+                        if (theme.isDark) 0x44FFFFFF.toInt() else 0x22000000.toInt()
+                    }
+                }
+
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
-                    if (isSelected) {
-                        setColor(theme.accentKeyBackgroundColor)
+                    setColor(capsuleFillColor)
+                    val strokeColor = if (isSelected) {
+                        theme.accentKeyTextColor
                     } else {
-                        setColor(theme.sideSymbolKeyBackgroundColor)
+                        (theme.keyTextColor and 0x00FFFFFF) or 0x44000000
                     }
+                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
-                holder.itemView.background = null
             } else if (isHorizontal) {
                 // 2. 底筛模式（乱序17底筛）：横向布局，无胶囊框，文本居中
                 val itemWidth = getItemWidth(rv)
@@ -226,10 +245,9 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
                 holder.tvSymbolType.background = null
-                holder.itemView.background = null
             } else {
                 // 3. 竖排模式（拼音9键侧边栏 / 乱序17左筛、中筛）：
-                // 全宽 MATCH_PARENT，高度为 1/5 屏高，文本居中浮在底层长条键面上，无胶囊框
+                // 宽度 MATCH_PARENT，高度为 1/5 屏高，文本居中浮在底层大底板上，无胶囊框
                 if (rv != null) {
                     val itemHeight = getItemHeight(rv)
                     if (itemHeight > 0) {
@@ -245,7 +263,6 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
                 holder.tvSymbolType.background = null
-                holder.itemView.background = null
             }
             val label = mDatas[position]
             holder.tvSymbolType.setText(sbc2dbcCase(label))
