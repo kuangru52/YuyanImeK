@@ -68,29 +68,31 @@ class PrefixAdapter(
         }
     }
 
-    private fun getItemWidth(recyclerView: RecyclerView): Int {
-        val density = recyclerView.context.resources.displayMetrics.density
-        val totalWidth = recyclerView.width.takeIf { it > 0 }
+    private fun getItemWidth(recyclerView: RecyclerView?): Int {
+        val ctx = recyclerView?.context ?: mRecyclerView?.context
+        if (recyclerView == null && ctx == null) return 120
+        val density = ctx?.resources?.displayMetrics?.density ?: 2f
+        val totalWidth = recyclerView?.width?.takeIf { it > 0 }
             ?: com.yuyan.imemodule.singleton.EnvironmentSingleton.instance.skbWidth.takeIf { it > 0 }
-            ?: recyclerView.context.resources.displayMetrics.widthPixels
-        val paddingLeft = recyclerView.paddingLeft
-        val paddingRight = recyclerView.paddingRight
+            ?: ctx?.resources?.displayMetrics?.widthPixels ?: 1080
+        val paddingLeft = recyclerView?.paddingLeft ?: 0
+        val paddingRight = recyclerView?.paddingRight ?: 0
         val availableWidth = (totalWidth - paddingLeft - paddingRight).coerceAtLeast(1)
         val visibleCount = 5
-        val totalMargin = (visibleCount * 2 * 2 * density).toInt() // 5 items * 2 sides * 2dp
+        val totalMargin = (visibleCount * 2 * 2 * density).toInt()
         return ((availableWidth - totalMargin) / visibleCount).coerceAtLeast(1)
     }
 
-    private fun getItemHeight(recyclerView: RecyclerView): Int {
-        val totalHeight = recyclerView.height.takeIf { it > 0 }
-            ?: recyclerView.layoutParams?.height?.takeIf { it > 0 }
-            ?: (recyclerView.context.resources.displayMetrics.heightPixels * 0.28f).toInt()
-        val paddingTop = recyclerView.paddingTop
-        val paddingBottom = recyclerView.paddingBottom
+    private fun getItemHeight(recyclerView: RecyclerView?): Int {
+        val ctx = recyclerView?.context ?: mRecyclerView?.context
+        if (recyclerView == null && ctx == null) return 100
+        val density = ctx?.resources?.displayMetrics?.density ?: 2f
+        val totalHeight = recyclerView?.height?.takeIf { it > 0 }
+            ?: recyclerView?.layoutParams?.height?.takeIf { it > 0 }
+            ?: ((ctx?.resources?.displayMetrics?.heightPixels ?: 1920) * 0.28f).toInt()
+        val paddingTop = recyclerView?.paddingTop ?: 0
+        val paddingBottom = recyclerView?.paddingBottom ?: 0
         val availableHeight = (totalHeight - paddingTop - paddingBottom).coerceAtLeast(1)
-        val density = recyclerView.context.resources.displayMetrics.density
-        // 竖排最多同时露 5 个，保持正常键距；更多的符号靠上下滑动，
-        // 不把 8/9 个符号全压进一屏。
         val minItemHeight = (44 * density).toInt()
         return (availableHeight / 5).coerceAtLeast(minItemHeight)
     }
@@ -183,7 +185,7 @@ class PrefixAdapter(
             val isQwertyPinyin = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
-            val isTopMode = (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
+            val isTopMode = isPrefixs || (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
 
             val isLandscape = holder.itemView.context.resources.configuration.orientation ==
                     Configuration.ORIENTATION_LANDSCAPE
@@ -195,12 +197,10 @@ class PrefixAdapter(
                 )
             }
             val skinCap = if (skinVariant != null && skinStyle != null) {
-                // 竖排侧边符号也按“每个符号一个独立键帽”绘制，
-                // 不能取正方形后上下紧贴，否则会连成一根长胶囊。
                 BdsCapDrawable(skinVariant, skinStyle, theme, centerSquare = false)
             } else null
 
-            if (isHorizontal && isTopMode) {
+            if ((isHorizontal && isTopMode) || isPrefixs) {
                 val itemWidth = getItemWidth(recyclerView)
                 val itemMargin = (2 * density).toInt()
                 val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams) ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -219,11 +219,8 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
             } else if (recyclerView != null) {
-                // 竖排：侧边符号和顶部笔画都按“一屏 5 个”的高度排布，
-                // 符号之间留出真实键距，不再挤成一小段。
                 val itemHeight = getItemHeight(recyclerView)
                 if (itemHeight > 0) {
-                    // 一屏固定露出 5 个符号，间距沿用本输入法自己的节奏。
                     holder.itemView.layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         itemHeight,
@@ -236,8 +233,9 @@ class PrefixAdapter(
                 }
             }
 
-            if (isHorizontal && isTopMode) {
-                // 顶筛模式：空闲标点和打字后的笔画键共用 14dp 圆角胶囊
+            if ((isHorizontal && isTopMode) || isPrefixs) {
+                // 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
+                // 专属绘制 5 个带清晰胶囊外框（1dp Stroke）的独立胶囊型按键
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
@@ -246,6 +244,8 @@ class PrefixAdapter(
                     } else {
                         setColor(theme.sideSymbolKeyBackgroundColor)
                     }
+                    val strokeColor = (theme.keyTextColor and 0x00FFFFFF) or 0x44000000
+                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
                 holder.itemView.background = null
