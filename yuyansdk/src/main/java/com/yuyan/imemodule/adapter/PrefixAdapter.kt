@@ -187,7 +187,8 @@ class PrefixAdapter(
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
 
             // 严格判断是否为真正的顶筛模式 (Top Filter Mode: 乱序17顶筛、拼音全键/小鹤双拼首笔筛选)
-            val isTopFilterMode = (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) ||
+            val isTopFilterMode = isPrefixs ||
+                    (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) ||
                     (isQwertyPinyin && isStrokeFilterEnabled)
 
             if (isTopFilterMode) {
