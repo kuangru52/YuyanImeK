@@ -111,12 +111,29 @@ object BdsSkinApplier {
                 // FORE 图往往只烘焙了其中一个字母。此时宁可让本输入法自己
                 // 画完整字母，也不能只显示皮肤里的那一个。
                 val isLetterKey = key.code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z
+                val isFuncEnglishEnabled = AppPrefs.getInstance().internal.functionKeyEnglishEnable.getValue()
+                val rawLabel = key.label
+                val englishLabel = com.yuyan.imemodule.entity.keyboard.convertFunctionKeyToEnglish(rawLabel)
+                val isFuncWithEnglishLabel = isFuncEnglishEnabled && englishLabel != rawLabel
+
                 if (isLetterKey) {
                     // 字母键一律用本输入法文字：单字母皮肤图与拼字图的字号
                     // 无法自然对齐，统一走原生文字才能保证 B 和 HP 完全一致。
                     key.bdsForeStyles = emptyList()
                     key.bdsLetterFores = emptyList()
                     key.bdsSuppressText = false
+                } else if (isFuncWithEnglishLabel) {
+                    // 开启【功能按键英文显示】且该键有对应英文标签 (如"分词"->"Split"、"重输"->"Clear"、"符号"->"Sym"、"回车"->"Enter")：
+                    // 若键帽自带烘焙中文，开启擦字模式并允许原生绘制英文 Label；
+                    // 若仅为纯图标/箭头，保留原图展示。
+                    val hasBakedText = shouldSuppressText(spec!!, variant)
+                    if (hasBakedText) {
+                        key.bdsClearGlyph = true
+                        key.bdsForeStyles = emptyList()
+                        key.bdsSuppressText = false
+                    } else {
+                        key.bdsSuppressText = true
+                    }
                 } else {
                     key.bdsSuppressText = shouldSuppressText(spec!!, variant)
                 }
