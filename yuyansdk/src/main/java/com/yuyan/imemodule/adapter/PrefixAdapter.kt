@@ -226,12 +226,6 @@ class PrefixAdapter(
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
                     setColor(capsuleFillColor)
-                    val strokeColor = if (isSelected) {
-                        theme.accentKeyTextColor
-                    } else {
-                        (theme.keyTextColor and 0x00FFFFFF) or 0x44000000
-                    }
-                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
             } else if (isHorizontal) {
