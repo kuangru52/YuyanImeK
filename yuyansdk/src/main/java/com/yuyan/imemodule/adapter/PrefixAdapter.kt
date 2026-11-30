@@ -177,22 +177,25 @@ class PrefixAdapter(
             return
         }
         if (holder is SymbolTypeHolder && position in mDatas.indices) {
-            val recyclerView = mRecyclerView ?: (holder.itemView.parent as? RecyclerView)
+            val rv = mRecyclerView ?: (holder.itemView.parent as? RecyclerView)
+            val isHorizontal = rv?.layoutManager?.canScrollHorizontally() == true
             val density = holder.itemView.context.resources.displayMetrics.density
             val isSelected = position == selectedIndex
             val isLx17 = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
-            val isTopMode = isPrefixs || (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
 
-            // 横向顶栏判断：只要是顶筛/横向 RecyclerView，统一开启 5 个胶囊按键样式
-            val isTopBarHorizontal = isTopMode || isPrefixs || (recyclerView?.layoutManager?.canScrollHorizontally() == true) || (mRecyclerView?.layoutManager?.canScrollHorizontally() == true)
+            // 严格判断是否为真正的顶筛模式 (Top Filter Mode: 乱序17顶筛、拼音全键/小鹤双拼首笔筛选)
+            val isTopFilterMode = (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) ||
+                    (isQwertyPinyin && isStrokeFilterEnabled)
 
-            if (isTopBarHorizontal) {
-                val itemWidth = getItemWidth(recyclerView ?: mRecyclerView)
+            if (isTopFilterMode) {
+                // 1. 顶筛模式：专属绘制 5 个 14dp 圆角胶囊型按键
+                val itemWidth = getItemWidth(rv)
                 val itemMargin = (2 * density).toInt()
-                val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams) ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+                val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
+                    ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
                 lp.width = itemWidth
                 lp.setMargins(itemMargin, itemMargin, itemMargin, itemMargin)
                 holder.itemView.layoutParams = lp
@@ -200,8 +203,6 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 holder.tvSymbolType.gravity = Gravity.CENTER
 
-                // 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
-                // 专属绘制 5 个纯色 14dp 胶囊型按键（无 1dp 描边外框）
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
@@ -212,24 +213,36 @@ class PrefixAdapter(
                     }
                 }
                 holder.tvSymbolType.background = capsuleBg
+                holder.itemView.background = null
+            } else if (isHorizontal) {
+                // 2. 底筛模式（乱序17底筛）：横向布局，无胶囊框，文本居中
+                val itemWidth = getItemWidth(rv)
+                val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
+                    ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+                lp.width = itemWidth
+                lp.setMargins(0, 0, 0, 0)
+                holder.itemView.layoutParams = lp
+                holder.tvSymbolType.setPadding(0, 0, 0, 0)
+                holder.tvSymbolType.gravity = Gravity.CENTER
+                holder.tvSymbolType.background = null
+                holder.itemView.background = null
             } else {
-                // 竖排模式（拼音9键侧边符号栏 / 乱序17左筛、中筛）：
-                // 符号直接居中浮在底层绘制的大底板/长条键面上，不需要给每个符号重复绘制独立键帽框
-                val rv = recyclerView ?: mRecyclerView
+                // 3. 竖排模式（拼音9键侧边栏 / 乱序17左筛、中筛）：
+                // 全宽 MATCH_PARENT，高度为 1/5 屏高，文本居中浮在底层长条键面上，无胶囊框
                 if (rv != null) {
                     val itemHeight = getItemHeight(rv)
                     if (itemHeight > 0) {
-                        holder.itemView.layoutParams = RecyclerView.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            itemHeight,
-                        ).apply {
-                            val m = (2 * density).toInt()
-                            setMargins(m, m, m, m)
-                        }
-                        val paddingPx = (2 * density).toInt()
-                        holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
+                        val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
+                            ?: RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight)
+                        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        lp.height = itemHeight
+                        val mY = (2 * density).toInt()
+                        lp.setMargins(0, mY, 0, mY)
+                        holder.itemView.layoutParams = lp
                     }
                 }
+                holder.tvSymbolType.setPadding(0, 0, 0, 0)
+                holder.tvSymbolType.gravity = Gravity.CENTER
                 holder.tvSymbolType.background = null
                 holder.itemView.background = null
             }
