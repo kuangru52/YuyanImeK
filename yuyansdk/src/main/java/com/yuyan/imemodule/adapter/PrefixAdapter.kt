@@ -201,7 +201,7 @@ class PrefixAdapter(
                 holder.tvSymbolType.gravity = Gravity.CENTER
 
                 // 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
-                // 专属绘制 5 个带清晰胶囊外框（1dp Stroke）的独立胶囊型按键
+                // 专属绘制 5 个带清晰胶囊外框（1dp Stroke）的独立 14dp 胶囊型按键
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
@@ -214,7 +214,6 @@ class PrefixAdapter(
                     setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
-                holder.itemView.background = null
             } else {
                 // 竖排模式（拼音9键侧边符号栏 / 乱序17左筛、中筛）：
                 // 符号直接居中浮在底层绘制的大底板/长条键面上，不需要给每个符号重复绘制独立键帽框
