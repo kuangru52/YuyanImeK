@@ -1570,6 +1570,7 @@ class CustomThemeActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     ThemeManager.saveTheme(updatedTheme, originThemeName)
                 }
+                ThemeManager.notifyThemeChanged()
 
                 customTheme = updatedTheme
 

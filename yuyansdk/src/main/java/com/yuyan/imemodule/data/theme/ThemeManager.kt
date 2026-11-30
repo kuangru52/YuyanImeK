@@ -80,6 +80,11 @@ object ThemeManager {
         onChangeListeners.forEach { it.onThemeChange(current) }
     }
 
+    /** 主题颜色被保存后主动通知键盘重绘，避免已打开的键盘继续用旧配色。 */
+    fun notifyThemeChanged() {
+        fireChange()
+    }
+
     val prefs = AppPrefs.getInstance().registerProvider(::ThemePrefs)
 
     fun saveTheme(theme: Theme.Custom, oldName: String? = null) {
@@ -99,6 +104,7 @@ object ThemeManager {
         customThemes.find { it.name == name }?.also {
             ThemeFilesManager.deleteThemeFiles(it)
             customThemes.remove(it)
+            com.yuyan.imemodule.data.theme.bds.BdsSkinRepository.invalidate(name)
         }
         if (activeTheme.name == name) {
             activeTheme = evaluateActiveTheme()

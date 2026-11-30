@@ -23,6 +23,10 @@ import androidx.core.content.ContextCompat
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
+import com.yuyan.imemodule.data.theme.bds.BdsSkin
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
+import com.yuyan.imemodule.data.theme.bds.BdsVariant
 import com.yuyan.imemodule.manager.SingleKeyColorManager
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.data.theme.ThemeManager.prefs
@@ -53,6 +57,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private var isKeyBorder = false // 启用按键边框
     private var isKeyShadow = false // 启用按键阴影
     protected lateinit var mActiveTheme: Theme
+    private var bdsSkin: BdsSkin? = null
+    private var bdsVariant: BdsVariant? = null
     private var keyRadius = 0
     private var keyboardFontWeight = 2
     private var keyboardSymbol = false
@@ -191,6 +197,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         if (!::mActiveTheme.isInitialized) {
             mActiveTheme = activeTheme
         }
+        refreshBdsSkin()
         mPaint.color = mActiveTheme.keyTextColor
         mKeyboardChanged = true
         invalidateView()
@@ -216,11 +223,18 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         isKeyShadow = prefs.keyShadow.getValue()
         keyRadius = prefs.keyRadius.getValue()
         mActiveTheme = theme
+        refreshBdsSkin()
         mPaint.color = mActiveTheme.keyTextColor
         mBuffer = null
         mKeyboardChanged = true
         invalidateView()
         invalidate()
+    }
+
+    private fun refreshBdsSkin() {
+        val name = runCatching { mActiveTheme.name }.getOrNull()
+        bdsSkin = if (name != null) BdsSkinRepository.find(name) else null
+        bdsVariant = bdsSkin?.variant(EnvironmentSingleton.instance.isLandscape)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -270,10 +284,21 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             mKeyboardChanged = false
         }
         if (mSoftKeyboard == null) return
+        val skinVariant = bdsVariant
+        // 百度皮肤只提供面板和键帽图，键位/尺寸仍然用本输入法自己的布局。
+        if (skinVariant != null) {
+            mCanvas!!.drawColor(0x00000000, PorterDuff.Mode.CLEAR)
+            BdsSkinRenderer.drawKeyboard(
+                mCanvas!!, width, height, mSoftKeyboard!!, skinVariant, mActiveTheme,
+                includePanel = false
+            )
+        }
         mCanvas!!.withSave {
             val canvas = mCanvas
             canvas?.clipRect(mDirtyRect)
-            canvas?.drawColor(0x00000000, PorterDuff.Mode.CLEAR)
+            if (skinVariant == null) {
+                canvas?.drawColor(0x00000000, PorterDuff.Mode.CLEAR)
+            }
             val env = instance
             mNormalKeyTextSize = env.keyTextSize
             mNormalKeyTextSizeSmall = env.keyTextSmallSize
@@ -569,7 +594,19 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             else -> floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
         }
 
-        if (isKeyBorder) {
+        val hasSkinCap = softKey.bdsBackStyle >= 0
+        val textRect = if (hasSkinCap && bdsVariant != null) {
+            // 必须和皮肤键帽用同一个矩形：键帽画在 mLeft..mRight，
+            // 这里若再带 keyXMargin/边缘内缩，文字就会整体偏。
+            BdsSkinRenderer.contentRect(
+                softKey.bdsBackStyle,
+                bdsVariant!!,
+                Rect(softKey.mLeft, softKey.mTop, softKey.mRight, softKey.mBottom)
+            )
+        } else {
+            RectF(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+        }
+        if (!hasSkinCap && !softKey.bdsSkipBackground && (isKeyBorder || bdsVariant != null)) {
             if (isPressed) {
                 val pressColor = applyKeyAlpha(when {
                     isEnterKey(softKey) -> mActiveTheme.accentKeyPressColor
@@ -620,7 +657,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                 mSharedCapDrawable.setBounds(left, top, right, bottom)
                 mSharedCapDrawable.draw(canvas)
             }
-        } else if (isEnterKey(softKey) || isReturnKey(softKey)) {
+        } else if (!hasSkinCap && (isEnterKey(softKey) || isReturnKey(softKey))) {
+            // 有百度键帽时不能再盖一层主题蓝，否则皮肤里的浅蓝回车和 SEND 图标会被整块盖住。
             val enterBg = mActiveTheme.accentKeyBackgroundColor
             mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
             mSharedCapDrawable.cornerRadii = radii
@@ -657,17 +695,18 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         } else softKey.keyIcon
 
         val effectiveBottom = if (isKeyBorder && isKeyShadow) bottom - shadowDepth else bottom
-        val cx = (left + right) / 2.0f
-        val cy = (top + effectiveBottom) / 2.0f
+        val cx = textRect.centerX()
+        val cy = textRect.centerY()
 
         val showSmallSymbol = keyboardSymbol && !TextUtils.isEmpty(keyLabelSmall)
 
-        if (showSmallSymbol) {
+        if (!softKey.bdsSuppressText) {
+        if (showSmallSymbol && !hasSkinCap) {
             mPaint.color = smallSymbolColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSizeSmall.toFloat()
             val smallMetrics = mPaint.fontMetrics
-            val smallCy = top + (effectiveBottom - top) * 0.22f
+            val smallCy = textRect.top + textRect.height() * 0.22f
             var x = cx - mPaint.measureText(keyLabelSmall) / 2.0f
             var y = smallCy - (smallMetrics.ascent + smallMetrics.descent) / 2.0f
             if (keyLabelSmall == "。" || keyLabelSmall == ".") {
@@ -679,7 +718,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val rawW = if (keyIcon.intrinsicWidth > 0) keyIcon.intrinsicWidth else dp(24f).toInt()
             val rawH = if (keyIcon.intrinsicHeight > 0) keyIcon.intrinsicHeight else dp(24f).toInt()
             val cardW = right - left
-            val cardH = effectiveBottom - top
+            val cardH = textRect.height()
             val maxW = (cardW * 0.48f).toInt().coerceAtLeast(dp(14f).toInt())
             val maxH = (cardH * 0.48f).toInt().coerceAtLeast(dp(14f).toInt())
             val scale = minOf(1f, maxW.toFloat() / rawW, maxH.toFloat() / rawH)
@@ -697,11 +736,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSize.toFloat()
             val fontMetrics = mPaint.fontMetrics
-            val labelCy = if (showSmallSymbol) {
-                top + (effectiveBottom - top) * 0.60f
-            } else {
-                cy
-            }
+            // 主字母始终在键面正中；上滑符号/韵母分别放上下两端，不能再把主字母压偏。
+            val labelCy = cy
             var y = labelCy - (fontMetrics.ascent + fontMetrics.descent) / 2.0f
 
             var x = cx - mPaint.measureText(keyLabel) / 2.0f
@@ -715,15 +751,16 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             }
             canvas.drawText(keyLabel, x, y, mPaint)
         }
-        if (keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  // 助记符位于按键下方
+        if (!hasSkinCap && keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  // 助记符位于按键下方
             mPaint.color = textColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSizeSmall.toFloat() * 0.7f
             val mnemonicMetrics = mPaint.fontMetrics
-            val mnemonicCy = top + (effectiveBottom - top) * 0.82f
+            val mnemonicCy = textRect.top + textRect.height() * 0.82f
             val x = cx - mPaint.measureText(keyMnemonic) / 2.0f
             val y = mnemonicCy - (mnemonicMetrics.ascent + mnemonicMetrics.descent) / 2.0f
             canvas.drawText(keyMnemonic, x, y, mPaint)
+        }
         }
     }
 

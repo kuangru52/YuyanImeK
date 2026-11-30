@@ -72,7 +72,7 @@ class ThemeListFragment : Fragment() {
                 var lastImportedTheme: Theme.Custom? = null
 
                 for (uri in uris) {
-                    val imported = ThemeArchiveUtils.importThemeFromYus(requireContext(), uri)
+                    val imported = ThemeArchiveUtils.importTheme(requireContext(), uri)
                     if (imported != null) {
                         successCount++
                         lastImportedTheme = imported
@@ -161,7 +161,7 @@ class ThemeListFragment : Fragment() {
         val actions = arrayOf(
             "📸  " + getString(R.string.choose_image),
             "📋  " + getString(R.string.duplicate_builtin_theme),
-            "📦  导入皮肤 (.yus)"
+            "📦  导入皮肤 (.yus/.bds)"
         )
 
         // 自定义标题栏（包含“新增主题”标题与右上角“购物车”按钮）

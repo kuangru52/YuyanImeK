@@ -398,7 +398,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     } else {
                         arrayOf("，", "。", "？", "！", "～")
                     }
-                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = true)
+                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = true, themeProvider = { currentTheme ?: ThemeManager.activeTheme })
                     mRVLeftPrefix.adapter = prefixAdapter
 
                     setupPrefixTouchInteraction(mRVLeftPrefix, softKeyboard)
@@ -458,7 +458,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     mRVLeftPrefix.layoutManager = prefixLayoutManager
 
                     val symbolKeys = arrayOf("，", "。", "？", "！", "～", "：", "；", ".")
-                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false)
+                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false, themeProvider = { currentTheme ?: ThemeManager.activeTheme })
                     mRVLeftPrefix.adapter = prefixAdapter
 
                     setupPrefixTouchInteraction(mRVLeftPrefix, softKeyboard)

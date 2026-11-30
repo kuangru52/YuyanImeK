@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -24,6 +25,7 @@ import android.widget.TextView
 import androidx.core.graphics.scale
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,6 +39,8 @@ import com.yuyan.imemodule.callback.IResponseKeyEvent
 import com.yuyan.imemodule.data.emojicon.EmojiconData.SymbolPreset
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.entity.StringQueue
@@ -434,7 +438,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             rightPadding = 0
             mBottomPaddingKey = appPrefs.internal.keyboardBottomPadding
             mRightPaddingKey = appPrefs.internal.keyboardRightPadding
-            mSkbRoot.bottomPadding = mBottomPaddingKey.getValue()
+            // 百度皮肤：卡片铺到屏幕底，12dp 安全边距改由 ll_foreground_content
+            // 内部 padding 承担，这样背景到边、按键仍留在边距以上。
+            val bdsTheme = BdsSkinRepository.hasSkin(ThemeManager.activeTheme.name)
+            mSkbRoot.bottomPadding = if (bdsTheme) 0 else mBottomPaddingKey.getValue()
             mSkbRoot.rightPadding = mRightPaddingKey.getValue()
             val bottomPaddingDp = getAutoKeyboardBottomPaddingDp()
             mLlForegroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
@@ -522,8 +529,33 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val isFloat = env.keyboardModeFloat
         val hasWallpaper = activeTheme.backgroundImage != null || activeTheme.keyboardResources != 0
         val actualCustomBg = customBackground ?: if (hasWallpaper) activeTheme.backgroundDrawable() else null
+        val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
 
-        val bg: Drawable = if (hasWallpaper && actualCustomBg != null) {
+        val bg: Drawable = if (isBdsSkin) {
+            // 百度皮肤：整张输入法卡片共用同一张面板图，
+            // 工具栏、按键区、底部 12dp 安全边距都看得到同一份背景。
+            val variant = BdsSkinRepository.activeSkin()?.variant(env.isLandscape)
+            val top = variant?.let { BdsSkinRenderer.panelColorAt(it, activeTheme, 0.78f) }
+                ?: activeTheme.keyboardColor
+            val bottom = variant?.let { BdsSkinRenderer.panelColorAt(it, activeTheme, 0.97f) }
+                ?: activeTheme.keyboardColor
+            val fallback = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+            }
+            val panel = variant?.let { BdsSkinRenderer.panelBitmap(it) }
+            if (panel != null) {
+                val panelDrawable = BitmapDrawable(context.resources, panel).apply {
+                    gravity = android.view.Gravity.FILL
+                    isFilterBitmap = true
+                }
+                LayerDrawable(arrayOf(fallback, panelDrawable))
+            } else {
+                fallback
+            }
+        } else if (hasWallpaper && actualCustomBg != null) {
             if (actualCustomBg is BitmapDrawable) {
                 val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
                 val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
@@ -588,9 +620,25 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         // 保证内部子容器保持透明，统一复用 mLlMainKeyboardCard 主卡片的背景与不透明度，实现工具栏与输入区一体化同频变化！
         val mLlForegroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
         mLlForegroundContent?.background = null
-        mSkbCandidatesBarView.background = null
+        // 有壁纸时候选栏必须有自己的不透明底，否则壁纸和候选字会混在一起；
+        // 无壁纸的主题继续跟键盘卡片共用底，保持原来的透明一体感。
+        val hasOwnBackdrop = activeTheme.backgroundImage != null ||
+            BdsSkinRepository.hasSkin(activeTheme.name)
+        mSkbCandidatesBarView.background = if (isBdsSkin) {
+            // 工具栏也透明，直接露出整张卡片的面板图，形成一整块连续背景。
+            null
+        } else if (hasOwnBackdrop && activeTheme.barColor != 0) {
+            val c = activeTheme.barColor
+            android.graphics.drawable.ColorDrawable(
+                Color.rgb(Color.red(c), Color.green(c), Color.blue(c))
+            )
+        } else null
 
         if (isFloat) {
+            mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
+        } else if (isBdsSkin) {
+            // 整张卡片已经铺了面板图，底部 Holder 直接透明，
+            // 让面板图连续穿到最底部和 12dp 安全边距。
             mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
         } else {
             val holderColor = if (maskBaseColor != 0) {
@@ -705,7 +753,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val keyTextColor = activeTheme.keyTextColor
         val env = EnvironmentSingleton.instance
         val isKeyBorder = ThemeManager.prefs.keyBorder.getValue()
-        val rawBackground = activeTheme.backgroundDrawable(isKeyBorder)
+        val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
+        val rawBackground = if (isBdsSkin) {
+            ColorDrawable(Color.TRANSPARENT)
+        } else {
+            activeTheme.backgroundDrawable(isKeyBorder)
+        }
         val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
 
         val totalH = env.inputAreaHeight + if (fullDisplayEnable && !env.isLandscape) env.heightForFullDisplayBar else 0
@@ -826,7 +879,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if ((value == "cn") || (value == "En") || (value == "空格")) {
             return
         }
-        if (mode != PopupMenuMode.None && !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty) {
+        if (mode != PopupMenuMode.None && !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty && DictDecoder.composingStrForDisplay.isNotBlank()) {
             if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate()
         }
 
@@ -913,7 +966,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         if(sKey.isUserDefKey)processUserDefKey(keyCode, sKey.keyLabel)
         else if(sKey.isUniStrKey){
-            if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty) chooseAndUpdate()
+            if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
             sKey.label.takeIf(String::isNotEmpty)?.let {
                 if (SymbolPreset.containsKey(it)) commitPairSymbol(it) else commitText(it)
             }
@@ -1090,7 +1143,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             KeyEvent.KEYCODE_CLEAR -> resetToIdleState()
             KeyEvent.KEYCODE_ENTER -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) {
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) {
                     commitDecInfoText(DictDecoder.composingStrForCommit)
                 } else {
                     sendKeyEvent(keyCode)
@@ -1111,7 +1164,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 resetToIdleState()
                 return
             }
-            !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty -> {
+            !DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty && DictDecoder.composingStrForDisplay.isNotBlank() -> {
                 if (InputModeSwitcher.isChinese || InputModeSwitcher.isEnglish) chooseAndUpdate()
             }
         }
@@ -1204,13 +1257,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 true
             }
             keyCode != 0 -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
                 sendKeyEvent(keyCode)
                 resetToIdleState()
                 true
             }
             label.isNotEmpty() -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
                 if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
                 true
             }
@@ -1299,8 +1352,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         override fun onClickMenu(skbMenuMode: SkbMenuMode) = onSettingsMenuClick(skbMenuMode)
 
         override fun onClickClearCandidate() {
+            // 关闭联想词只清空候选和联想状态，不能再去切换键盘，
+            // 否则 switchKeyboard 会把同一批联想词重新灌回来。
             resetToIdleState()
-            KeyboardManager.instance.switchKeyboard()
         }
 
         override fun onClickClearClipBoard() {

@@ -1,6 +1,8 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -9,7 +11,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.R
-import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
+import com.yuyan.imemodule.data.theme.Theme
+import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.data.theme.bds.BdsCapDrawable
+import com.yuyan.imemodule.data.theme.bds.BdsSkinApplier
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
+import com.yuyan.imemodule.data.theme.bds.BdsVariant
 import com.yuyan.imemodule.utils.StringUtils.sbc2dbcCase
 import com.yuyan.imemodule.view.popup.AutoScaleTextView
 
@@ -20,8 +27,13 @@ class PrefixAdapter(
     context: Context?,
     var mDatas: Array<String>,
     var isPrefixs: Boolean = false,
-    var onSettingClick: (() -> Unit)? = null
+    private val themeProvider: () -> Theme = { ThemeManager.activeTheme },
+    var onSettingClick: (() -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    // 编辑器改色时主题对象会被替换；这里必须每次绑定实时取值，
+    // 不能把创建时的 Theme 快照存下来。
+    private val theme: Theme get() = themeProvider()
 
     var selectedIndex: Int = -1
 
@@ -33,14 +45,27 @@ class PrefixAdapter(
     private val inflater: LayoutInflater = LayoutInflater.from(context)
     private var mRecyclerView: RecyclerView? = null
 
+    private var themeListenerRegistered = false
+    private val themeListener = ThemeManager.OnThemeChangeListener {
+        if (itemCount > 0) notifyDataSetChanged()
+    }
+
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
         mRecyclerView = recyclerView
+        if (!themeListenerRegistered) {
+            ThemeManager.addOnChangedListener(themeListener)
+            themeListenerRegistered = true
+        }
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
         mRecyclerView = null
+        if (themeListenerRegistered) {
+            ThemeManager.removeOnChangedListener(themeListener)
+            themeListenerRegistered = false
+        }
     }
 
     private fun getItemWidth(recyclerView: RecyclerView): Int {
@@ -63,10 +88,11 @@ class PrefixAdapter(
         val paddingTop = recyclerView.paddingTop
         val paddingBottom = recyclerView.paddingBottom
         val availableHeight = (totalHeight - paddingTop - paddingBottom).coerceAtLeast(1)
-        val itemCount = mDatas.size.coerceAtLeast(1)
         val density = recyclerView.context.resources.displayMetrics.density
-        val minItemHeight = (38 * density).toInt()
-        return (availableHeight / itemCount).coerceAtLeast(minItemHeight)
+        // 竖排最多同时露 5 个，保持正常键距；更多的符号靠上下滑动，
+        // 不把 8/9 个符号全压进一屏。
+        val minItemHeight = (44 * density).toInt()
+        return (availableHeight / 5).coerceAtLeast(minItemHeight)
     }
 
     fun updateData(newDatas: Array<String>, isPrefixs: Boolean = false, selectedIdx: Int = -1) {
@@ -98,7 +124,7 @@ class PrefixAdapter(
                 setPadding((6 * density).toInt(), (6 * density).toInt(), (6 * density).toInt(), (6 * density).toInt())
                 setImageResource(R.drawable.ic_menu_setting)
                 layoutParams = LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt())
-                drawable?.setTint(activeTheme.keyTextColor)
+                drawable?.setTint(theme.keyTextColor)
             }
             val container = LinearLayout(parent.context).apply {
                 if (isHorizontal) {
@@ -144,7 +170,7 @@ class PrefixAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         if (holder is SettingHolder) {
-            holder.ivSetting.drawable?.setTint(activeTheme.keyTextColor)
+            holder.ivSetting.drawable?.setTint(theme.keyTextColor)
             holder.ivSetting.setOnClickListener { onSettingClick?.invoke() }
             return
         }
@@ -159,6 +185,21 @@ class PrefixAdapter(
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val isTopMode = (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
 
+            val isLandscape = holder.itemView.context.resources.configuration.orientation ==
+                    Configuration.ORIENTATION_LANDSCAPE
+            val skinVariant = BdsSkinRepository.activeSkin()?.variant(isLandscape)
+            val skinStyle = skinVariant?.let { variant ->
+                BdsSkinApplier.baseCapStyle(
+                    variant,
+                    com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
+                )
+            }
+            val skinCap = if (skinVariant != null && skinStyle != null) {
+                // 竖排侧边符号也按“每个符号一个独立键帽”绘制，
+                // 不能取正方形后上下紧贴，否则会连成一根长胶囊。
+                BdsCapDrawable(skinVariant, skinStyle, theme, centerSquare = false)
+            } else null
+
             if (isHorizontal && isTopMode) {
                 val itemWidth = getItemWidth(recyclerView)
                 val itemMargin = (2 * density).toInt()
@@ -166,17 +207,6 @@ class PrefixAdapter(
                 lp.width = itemWidth
                 lp.setMargins(itemMargin, itemMargin, itemMargin, itemMargin)
                 holder.itemView.layoutParams = lp
-
-                val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    cornerRadius = 14f * density
-                    if (isSelected) {
-                        setColor(activeTheme.accentKeyBackgroundColor)
-                    } else {
-                        setColor(activeTheme.sideSymbolKeyBackgroundColor)
-                    }
-                }
-                holder.tvSymbolType.background = capsuleBg
                 val paddingPx = (4 * density).toInt()
                 holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 holder.tvSymbolType.gravity = Gravity.CENTER
@@ -186,29 +216,51 @@ class PrefixAdapter(
                 lp.width = itemWidth
                 lp.setMargins(0, 0, 0, 0)
                 holder.itemView.layoutParams = lp
-
-                holder.tvSymbolType.setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
-            } else if (isPrefixs && mDatas.size > 0 && recyclerView != null) {
+            } else if (recyclerView != null) {
+                // 竖排：侧边符号和顶部笔画都按“一屏 5 个”的高度排布，
+                // 符号之间留出真实键距，不再挤成一小段。
                 val itemHeight = getItemHeight(recyclerView)
                 if (itemHeight > 0) {
-                    holder.itemView.layoutParams = holder.itemView.layoutParams.apply {
-                        height = itemHeight
+                    // 一屏固定露出 5 个符号，间距沿用本输入法自己的节奏。
+                    holder.itemView.layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        itemHeight,
+                    ).apply {
+                        val m = (2 * density).toInt()
+                        setMargins(m, m, m, m)
                     }
                     val paddingPx = (2 * density).toInt()
                     holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 }
-                holder.tvSymbolType.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+
+            if (isHorizontal && isTopMode) {
+                // 顶筛模式：空闲标点和打字后的笔画键共用 14dp 圆角胶囊
+                val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    if (isSelected) {
+                        setColor(theme.accentKeyBackgroundColor)
+                    } else {
+                        setColor(theme.sideSymbolKeyBackgroundColor)
+                    }
+                }
+                holder.tvSymbolType.background = capsuleBg
+                holder.itemView.background = null
             } else {
-                holder.tvSymbolType.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // 竖排模式（拼音9键侧边符号栏 / 乱序17左筛、中筛）与底筛模式：
+                // 符号直接居中浮在底层绘制的大底板/长条键面上，不需要给每个符号重复绘制独立键帽框
+                holder.tvSymbolType.background = null
+                holder.itemView.background = null
             }
             val label = mDatas[position]
             holder.tvSymbolType.setText(sbc2dbcCase(label))
             val textColor = if (isSelected) {
-                activeTheme.accentKeyTextColor
+                theme.accentKeyTextColor
             } else {
-                activeTheme.sideSymbolKeyTextColor
+                theme.sideSymbolKeyTextColor
             }
             holder.tvSymbolType.setTextColor(textColor)
             holder.tvSymbolType.typeface = if (isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
@@ -220,7 +272,7 @@ class PrefixAdapter(
         init {
             tvSymbolType.scaleMode = AutoScaleTextView.Mode.Proportional
             tvSymbolType.gravity = Gravity.CENTER
-            tvSymbolType.setTextColor(activeTheme.sideSymbolKeyTextColor)
+            tvSymbolType.setTextColor(theme.sideSymbolKeyTextColor)
         }
     }
 

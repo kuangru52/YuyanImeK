@@ -2,6 +2,8 @@ package com.yuyan.imemodule.data.theme
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import com.yuyan.imemodule.data.theme.bds.BdsThemeImporter
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
@@ -9,6 +11,23 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 object ThemeArchiveUtils {
+
+    /**
+     * 统一导入入口：按扩展名分流 .yus / .bds。
+     */
+    fun importTheme(context: Context, uri: Uri): Theme.Custom? {
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull().orEmpty()
+        return if (name.endsWith(".bds", ignoreCase = true)) {
+            BdsThemeImporter.import(context, uri)
+        } else {
+            // 部分文件管理器拿不到真实文件名，先按 .yus 试；失败再按 .bds 兜底。
+            runCatching { importThemeFromYus(context, uri) }.getOrNull()
+                ?: BdsThemeImporter.import(context, uri)
+        }
+    }
 
     fun exportThemeToYus(context: Context, theme: Theme.Custom, outputUri: Uri) {
         context.contentResolver.openOutputStream(outputUri)?.use { outputStream ->

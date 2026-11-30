@@ -72,6 +72,22 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
 
     open fun isCandidatesExpanded(): Boolean = mIsExpanded
 
+    private fun candidatesBackdropColor(): Int {
+        val theme = ThemeManager.activeTheme
+        val hasOwnBackdrop = theme.backgroundImage != null ||
+            com.yuyan.imemodule.data.theme.bds.BdsSkinRepository.hasSkin(theme.name)
+        return if (hasOwnBackdrop) {
+            val c = theme.barColor
+            android.graphics.Color.rgb(
+                android.graphics.Color.red(c),
+                android.graphics.Color.green(c),
+                android.graphics.Color.blue(c),
+            )
+        } else {
+            android.graphics.Color.TRANSPARENT
+        }
+    }
+
     open fun onCandidateChanged() {
         if (mIsExpanded) {
             if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate || DictDecoder.composingStrForDisplay.isBlank()) {
@@ -96,7 +112,9 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                         justifyContent = com.google.android.flexbox.JustifyContent.SPACE_AROUND
                     }
                     layoutManager = manager
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    // 有壁纸/百度皮肤的主题需要自己的不透明底；纯色主题保持透明，
+                    // 继续和键盘卡片共用一层背景。
+                    setBackgroundColor(candidatesBackdropColor())
                 }
 
                 mCandidatesAdapter = CandidatesAdapter(context).apply {
@@ -238,7 +256,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             }
 
             val overlayBottom = EnvironmentSingleton.instance.skbHeight - bottomMargin
-            mCandidatesGridOverlay?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            mCandidatesGridOverlay?.setBackgroundColor(candidatesBackdropColor())
             mCandidatesGridOverlay?.visibility = VISIBLE
             mDeleteButton?.visibility = VISIBLE
             mMajorView?.setCandidateOverlayBounds(leftOffset.toFloat(), overlayBottom.toFloat())
@@ -266,6 +284,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
         super.updateSkbLayout()
         val theme = ThemeManager.activeTheme
         mMajorView?.setTheme(theme)
+        mCandidatesGridOverlay?.setBackgroundColor(candidatesBackdropColor())
         mDeleteButton?.let { btn ->
             val keyRadius = ThemeManager.prefs.keyRadius.getValue()
             btn.background = android.graphics.drawable.GradientDrawable().apply {

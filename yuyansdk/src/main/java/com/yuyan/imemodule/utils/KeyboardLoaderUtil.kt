@@ -2,6 +2,8 @@ package com.yuyan.imemodule.utils
 
 import android.view.KeyEvent
 import com.yuyan.imemodule.application.CustomConstant
+import com.yuyan.imemodule.data.theme.bds.BdsSkinApplier
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.entity.keyboard.SoftKeyToggle
 import com.yuyan.imemodule.entity.keyboard.SoftKeyboard
@@ -491,6 +493,10 @@ class KeyboardLoaderUtil private constructor() {
         var softKeyboard = mSoftKeyboardMap[skbValue]
         if (softKeyboard == null) {
             softKeyboard = loadBaseSkb(skbValue)
+            BdsSkinRepository.activeSkin()
+                ?.variant(EnvironmentSingleton.instance.isLandscape)
+                ?.let { BdsSkinApplier.apply(softKeyboard, it, skbValue) }
+            mSoftKeyboardMap[skbValue] = softKeyboard
         }
         softKeyboard.skbLayoutMode = skbValue
         return softKeyboard

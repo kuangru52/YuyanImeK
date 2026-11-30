@@ -27,6 +27,38 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
     var pressed = false
     var keyType = KeyType.Normal
 
+    /** 匹配到的百度皮肤按键背景样式；-1 表示用原生键帽。 */
+    var bdsBackStyle: Int = -1
+
+    /** 皮肤键帽图已经烘焙了文字/图标时，不再叠加系统文字。 */
+    var bdsSuppressText: Boolean = false
+
+    /** 借用的百度键帽底框，中心文字已经擦掉。 */
+    var bdsClearGlyph: Boolean = false
+
+    /** 由皮肤层/侧栏自己负责底框时，跳过本输入法的原生键帽。 */
+    var bdsSkipBackground: Boolean = false
+
+    /** 百度 FORE_STYLE：键帽上的字母/符号/数字前景图。 */
+    var bdsForeStyles: List<Int> = emptyList()
+
+    /** 多键合成底图（如 Q+W 共用 220px 图片）的裁切起点与宽度，单位 0..1。 */
+    var bdsBackCropLeft: Float = 0f
+    var bdsBackCropWidth: Float = 1f
+
+    /** 百度回车的前景图贴右上（POS_TYPE=39），不是所有皮肤的回车都这样。 */
+    var bdsForeTopRight: Boolean = false
+
+    /** 皮肤没有提供小符号图片时，用百度 UP/SHOW 里的符号补上。 */
+    var bdsSmallText: String = ""
+
+    /** 皮肤模式下由皮肤层补画的双拼韵母提示。 */
+    var bdsMnemonic: String = ""
+
+    /** 多字母键用百度单字母 FORE 图拼字时的样式 id 列表。 */
+    var bdsLetterFores: List<Int> = emptyList()
+
+
     fun onPressed() {
         pressed = true
     }

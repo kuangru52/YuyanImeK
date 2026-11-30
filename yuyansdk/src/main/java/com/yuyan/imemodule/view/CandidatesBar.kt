@@ -608,7 +608,10 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 }
             }
 
-            val isAssoc = DictDecoder.isAssociate
+            // 有些皮肤/皮肤导入路径下，联想词已经显示出来但 isAssociate 没置位；
+            // 组合串为空却仍有候选，同样按“联想词”处理，右侧按钮要变成关闭。
+            val isAssoc = DictDecoder.isAssociate ||
+                (DictDecoder.composingStrForDisplay.isBlank() && !DictDecoder.isCandidatesEmpty)
             val isExpanded = (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.isCandidatesExpanded() == true
 
             if (isLeftMode) {

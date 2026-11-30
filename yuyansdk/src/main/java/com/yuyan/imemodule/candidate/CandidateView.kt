@@ -192,7 +192,7 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
                 true
             }
             else -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate) chooseAndUpdate()
+                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
                 false
             }
         }
