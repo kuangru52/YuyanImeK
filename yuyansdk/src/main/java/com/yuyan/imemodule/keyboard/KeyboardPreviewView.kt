@@ -21,6 +21,8 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.callback.CandidateViewListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
+import com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.entity.keyboard.SoftKeyboard
 import com.yuyan.imemodule.keyboard.container.SymbolContainer
@@ -205,8 +207,35 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         }
 
         backgroundLayer?.let { bgView ->
-            val hasWallpaper = (theme.backgroundImage != null) || (theme.keyboardResources != 0)
-            if (!hasWallpaper) {
+            val isBdsSkin = BdsSkinRepository.hasSkin(theme.name)
+            val hasWallpaper = (theme.backgroundImage != null) || (theme.keyboardResources != 0) || isBdsSkin
+            if (isBdsSkin) {
+                val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val variant = BdsSkinRepository.find(theme.name)?.variant(isLandscape)
+                val top = variant?.let { BdsSkinRenderer.panelColorAt(it, theme, 0.78f) }
+                    ?: theme.keyboardColor
+                val bottom = variant?.let { BdsSkinRenderer.panelColorAt(it, theme, 0.97f) }
+                    ?: theme.keyboardColor
+                val fallback = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)
+                ).apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radiusPx
+                }
+                val panel = variant?.let { BdsSkinRenderer.panelBitmap(it) }
+                val panelDrawable = if (panel != null) {
+                    BitmapDrawable(resources, panel).apply {
+                        gravity = Gravity.FILL
+                        isFilterBitmap = true
+                    }
+                } else null
+
+                bgView.background = if (panelDrawable != null) {
+                    android.graphics.drawable.LayerDrawable(arrayOf(fallback, panelDrawable))
+                } else {
+                    fallback
+                }
+            } else if (!hasWallpaper) {
                 val bg = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     setColor(theme.keyboardColor)
