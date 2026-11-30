@@ -178,7 +178,6 @@ class PrefixAdapter(
         }
         if (holder is SymbolTypeHolder && position in mDatas.indices) {
             val recyclerView = mRecyclerView ?: (holder.itemView.parent as? RecyclerView)
-            val isHorizontal = recyclerView?.layoutManager?.canScrollHorizontally() == true
             val density = holder.itemView.context.resources.displayMetrics.density
             val isSelected = position == selectedIndex
             val isLx17 = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_LX17
@@ -187,21 +186,11 @@ class PrefixAdapter(
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val isTopMode = isPrefixs || (isLx17 && prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
 
-            val isLandscape = holder.itemView.context.resources.configuration.orientation ==
-                    Configuration.ORIENTATION_LANDSCAPE
-            val skinVariant = BdsSkinRepository.activeSkin()?.variant(isLandscape)
-            val skinStyle = skinVariant?.let { variant ->
-                BdsSkinApplier.baseCapStyle(
-                    variant,
-                    com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
-                )
-            }
-            val skinCap = if (skinVariant != null && skinStyle != null) {
-                BdsCapDrawable(skinVariant, skinStyle, theme, centerSquare = false)
-            } else null
+            // 横向顶栏判断：只要是顶筛/横向 RecyclerView，统一开启 5 个胶囊按键样式
+            val isTopBarHorizontal = isTopMode || isPrefixs || (recyclerView?.layoutManager?.canScrollHorizontally() == true) || (mRecyclerView?.layoutManager?.canScrollHorizontally() == true)
 
-            if ((isHorizontal && isTopMode) || isPrefixs) {
-                val itemWidth = getItemWidth(recyclerView)
+            if (isTopBarHorizontal) {
+                val itemWidth = getItemWidth(recyclerView ?: mRecyclerView)
                 val itemMargin = (2 * density).toInt()
                 val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams) ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
                 lp.width = itemWidth
@@ -210,30 +199,7 @@ class PrefixAdapter(
                 val paddingPx = (4 * density).toInt()
                 holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 holder.tvSymbolType.gravity = Gravity.CENTER
-            } else if (isHorizontal) {
-                val itemWidth = getItemWidth(recyclerView)
-                val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams) ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
-                lp.width = itemWidth
-                lp.setMargins(0, 0, 0, 0)
-                holder.itemView.layoutParams = lp
-                holder.tvSymbolType.setPadding(0, 0, 0, 0)
-                holder.tvSymbolType.gravity = Gravity.CENTER
-            } else if (recyclerView != null) {
-                val itemHeight = getItemHeight(recyclerView)
-                if (itemHeight > 0) {
-                    holder.itemView.layoutParams = RecyclerView.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        itemHeight,
-                    ).apply {
-                        val m = (2 * density).toInt()
-                        setMargins(m, m, m, m)
-                    }
-                    val paddingPx = (2 * density).toInt()
-                    holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
-                }
-            }
 
-            if ((isHorizontal && isTopMode) || isPrefixs) {
                 // 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
                 // 专属绘制 5 个带清晰胶囊外框（1dp Stroke）的独立胶囊型按键
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
@@ -244,14 +210,29 @@ class PrefixAdapter(
                     } else {
                         setColor(theme.sideSymbolKeyBackgroundColor)
                     }
-                    val strokeColor = (theme.keyTextColor and 0x00FFFFFF) or 0x44000000
+                    val strokeColor = (theme.keyTextColor and 0x00FFFFFF) or 0x55000000
                     setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
                 holder.itemView.background = null
             } else {
-                // 竖排模式（拼音9键侧边符号栏 / 乱序17左筛、中筛）与底筛模式：
+                // 竖排模式（拼音9键侧边符号栏 / 乱序17左筛、中筛）：
                 // 符号直接居中浮在底层绘制的大底板/长条键面上，不需要给每个符号重复绘制独立键帽框
+                val rv = recyclerView ?: mRecyclerView
+                if (rv != null) {
+                    val itemHeight = getItemHeight(rv)
+                    if (itemHeight > 0) {
+                        holder.itemView.layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            itemHeight,
+                        ).apply {
+                            val m = (2 * density).toInt()
+                            setMargins(m, m, m, m)
+                        }
+                        val paddingPx = (2 * density).toInt()
+                        holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
+                    }
+                }
                 holder.tvSymbolType.background = null
                 holder.itemView.background = null
             }
