@@ -201,7 +201,7 @@ class PrefixAdapter(
                 holder.tvSymbolType.gravity = Gravity.CENTER
 
                 // 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
-                // 专属绘制 5 个带清晰胶囊外框（1dp Stroke）的独立 14dp 胶囊型按键
+                // 专属绘制 5 个纯色 14dp 胶囊型按键（无 1dp 描边外框）
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
@@ -210,8 +210,6 @@ class PrefixAdapter(
                     } else {
                         setColor(theme.sideSymbolKeyBackgroundColor)
                     }
-                    val strokeColor = (theme.keyTextColor and 0x00FFFFFF) or 0x55000000
-                    setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
                 }
                 holder.tvSymbolType.background = capsuleBg
             } else {
