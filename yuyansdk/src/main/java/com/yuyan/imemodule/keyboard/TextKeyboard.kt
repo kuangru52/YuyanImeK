@@ -737,8 +737,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSize.toFloat()
             val fontMetrics = mPaint.fontMetrics
-            // 主字母始终在键面正中；上滑符号/韵母分别放上下两端，不能再把主字母压偏。
-            val labelCy = cy
+            val labelCy = if (showSmallSymbol) {
+                textRect.top + textRect.height() * 0.60f
+            } else {
+                cy
+            }
             var y = labelCy - (fontMetrics.ascent + fontMetrics.descent) / 2.0f
 
             var x = cx - mPaint.measureText(keyLabel) / 2.0f
