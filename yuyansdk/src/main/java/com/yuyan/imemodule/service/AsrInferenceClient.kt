@@ -19,13 +19,21 @@ class AsrInferenceClient(private val context: Context) {
         fun onError(message: String)
     }
 
+    // ServiceConnection callbacks and recognition workers run on different
+    // threads. Volatile makes the latest binder state visible to all callers.
+    @Volatile
     private var service: IInferenceAsrService? = null
+
+    @Volatile
     private var bound = false
 
     @Volatile
     private var connectLatch = CountDownLatch(1)
 
     private val asrCallbackStub = object : IInferenceAsrCallback.Stub() {
+        // Binder callbacks may arrive on a Binder thread while stop/cancel
+        // detaches the callback from a worker thread.
+        @Volatile
         private var callback: AsrCallback? = null
 
         fun attach(cb: AsrCallback) { callback = cb }

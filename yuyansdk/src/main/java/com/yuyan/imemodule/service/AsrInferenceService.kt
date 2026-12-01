@@ -66,33 +66,31 @@ class AsrInferenceService : Service() {
 
         override fun startAsr(modelDir: String, callback: IInferenceAsrCallback): Boolean {
             cancelIdleRelease()
-            val needReload = synchronized(asrLock) {
-                shouldReloadHandle(asrHandle, loadedModelDir, modelDir)
-            }
-            if (needReload) {
-                val handle = createAsrHandle(modelDir)
-                if (handle == 0L) {
-                    Log.e(TAG, "Failed to create ASR recognizer from $modelDir")
-                    return false
-                }
+            return try {
+                // Keep model selection, native handle replacement and reset in
+                // one critical section. Otherwise two concurrent startAsr()
+                // calls for different models can reset the wrong handle.
                 synchronized(asrLock) {
                     if (shouldReloadHandle(asrHandle, loadedModelDir, modelDir)) {
+                        val newHandle = createAsrHandle(modelDir)
+                        if (newHandle == 0L) {
+                            Log.e(TAG, "Failed to create ASR recognizer from $modelDir")
+                            return false
+                        }
                         if (asrHandle != 0L) {
                             AsrNative.nativeRelease(asrHandle)
                         }
-                        asrHandle = handle
+                        asrHandle = newHandle
                         loadedModelDir = modelDir
-                    } else {
-                        AsrNative.nativeRelease(handle)
                     }
-                }
-            }
-            return try {
-                synchronized(asrLock) {
+
                     asrCallback = callback
-                    if (asrHandle != 0L) {
-                        AsrNative.nativeReset(asrHandle)
+                    if (asrHandle == 0L) {
+                        Log.e(TAG, "ASR handle is unavailable after initialization")
+                        asrCallback = null
+                        return false
                     }
+                    AsrNative.nativeReset(asrHandle)
                 }
                 true
             } catch (e: Exception) {

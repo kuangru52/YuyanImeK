@@ -261,6 +261,9 @@ class SpeechRecognitionManager(private val context: Context) {
 
     private fun preload(): Boolean {
         synchronized(preloadLock) {
+            // release() may race with the asynchronous loading worker. Do not
+            // create a backend after the manager has begun shutting down.
+            if (releaseRequested) return false
             if (backend != null) return true
             isPreloading = true
         }

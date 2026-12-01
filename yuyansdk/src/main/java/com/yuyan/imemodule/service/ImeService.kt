@@ -53,6 +53,10 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     private val store = ViewModelStore()
 
+    // 镜像宿主输入框的光标前文本，减少高频同步 InputConnection 查询。
+    private val textCache = EditorTextCache { currentInputConnection }
+    private val cursorMover = CursorMover({ currentInputConnection }, textCache)
+
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
     override val viewModelStore: ViewModelStore get() = store
@@ -175,6 +179,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val start = SystemClock.elapsedRealtime()
         try {
             super.onStartInput(editorInfo, restarting)
+            textCache.onStartInput(editorInfo)
+            cursorMover.onStartInput(editorInfo)
             if (editorInfo != null) {
                 YuyanEmojiCompat.setEditorInfo(editorInfo)
                 if (!restarting) {
@@ -204,7 +210,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 super.onStartInputView(editorInfo, restarting)
                 return
             }
-            currentInputConnection?.finishComposingText()
+            val finishAccepted = try { currentInputConnection?.finishComposingText() == true } catch (_: Exception) { false }
+            if (finishAccepted) textCache.onFinishComposingText() else textCache.onEditorChanged()
             InputDispatcher.reset()
             mInputView.onStartInputView(editorInfo, restarting)
             super.onStartInputView(editorInfo, restarting)
@@ -230,6 +237,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     override fun onFinishInput() {
         android.util.Log.w("ImeLifecycle", "onFinishInput")
+        textCache.onFinishInput()
         YuyanEmojiCompat.clearEditorInfo()
         super.onFinishInput()
     }
@@ -240,6 +248,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val selectedText = ic.getSelectedText(0)
         if (!selectedText.isNullOrEmpty()) {
             ic.commitText("", 1)
+            textCache.onEditorChanged()
             return true
         }
         val beforeText = ic.getTextBeforeCursor(beforeLength, 0)
@@ -247,6 +256,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         if (!success || (beforeLength == 1 && afterLength == 0 && ic.getTextBeforeCursor(1, 0) == beforeText)) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
+        // 删除由宿主执行，缓存无法仅凭请求结果确认实际删除范围。
+        textCache.onEditorChanged()
         return true
     }
 
@@ -439,6 +450,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        textCache.onUpdateSelection(newSelStart, newSelEnd)
+        cursorMover.onSelectionReported(newSelStart, newSelEnd)
         if (::mInputView.isInitialized) mInputView.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesEnd)
     }
 
@@ -480,6 +493,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val info = currentInputEditorInfo ?: YuyanEmojiCompat.mEditorInfo
         if (info == null || inputConnection == null) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            textCache.onEditorChanged()
             return
         }
         info.run {
@@ -492,22 +506,21 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 else -> inputConnection.performEditorAction(action)
             }
         }
+        textCache.onEditorChanged()
     }
 
     fun moveCursorSafely(direction: Int) {
-        val ic = currentInputConnection ?: return
-        if (direction < 0) {
-            val textBefore = ic.getTextBeforeCursor(1, 0)
-            if (textBefore.isNullOrEmpty()) return
-            sendCombinationKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
-        } else if (direction > 0) {
-            val textAfter = ic.getTextAfterCursor(1, 0)
-            if (textAfter.isNullOrEmpty()) return
-            sendCombinationKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+        when {
+            direction < 0 -> cursorMover.move(KeyEvent.KEYCODE_DPAD_LEFT)
+            direction > 0 -> cursorMover.move(KeyEvent.KEYCODE_DPAD_RIGHT)
         }
     }
 
     fun sendCombinationKeyEvents(keyEventCode: Int, alt: Boolean = false, ctrl: Boolean = false, shift: Boolean = false) {
+        if (!alt && !ctrl && !shift && (keyEventCode == KeyEvent.KEYCODE_DPAD_LEFT || keyEventCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            cursorMover.move(keyEventCode)
+            return
+        }
         if (!alt && !ctrl && !shift && keyEventCode == KeyEvent.KEYCODE_DPAD_UP) {
             val ic = currentInputConnection
             if (ic != null) {
@@ -523,6 +536,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 } else {
                     ic.setSelection(0, 0)
                 }
+                textCache.onEditorChanged()
                 return
             }
         }
@@ -544,6 +558,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                     val totalLen = textBefore.length + textAfter.length
                     ic.setSelection(totalLen, totalLen)
                 }
+                textCache.onEditorChanged()
                 return
             }
         }
@@ -561,6 +576,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         if (shift) sendUpKeyEvent(eventTime, KeyEvent.KEYCODE_SHIFT_LEFT)
         if (ctrl) sendUpKeyEvent(eventTime, KeyEvent.KEYCODE_CTRL_LEFT)
         if (alt) sendUpKeyEvent(eventTime, KeyEvent.KEYCODE_ALT_LEFT)
+        // 组合键可能改变任意文本或选区，不能继续使用旧镜像。
+        textCache.onEditorChanged()
     }
 
     fun sendDownKeyEvent(eventTime: Long, keyEventCode: Int, metaState: Int = 0) {
@@ -586,9 +603,11 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             val spannable = android.text.SpannableString(text)
             val flag = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             spannable.setSpan(android.text.style.UnderlineSpan(), 0, text.length, flag)
-            ic.setComposingText(spannable, 1)
+            if (ic.setComposingText(spannable, 1)) textCache.onSetComposingText(spannable)
+            else textCache.onEditorChanged()
         } else {
-            ic.setComposingText("", 1)
+            if (ic.setComposingText("", 1)) textCache.onSetComposingText("")
+            else textCache.onEditorChanged()
         }
     }
 
@@ -596,7 +615,9 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
      * 结束提交预选词
      */
     fun finishComposingText() {
-        currentInputConnection?.finishComposingText()
+        val ic = currentInputConnection ?: return
+        if (ic.finishComposingText()) textCache.onFinishComposingText()
+        else textCache.onEditorChanged()
     }
 
     /**
@@ -611,11 +632,15 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
      */
     fun commitText(text: String, newCursorPosition: Int) {
         val ic = currentInputConnection ?: return
-        ic.commitText(StringUtils.converted2FlowerTypeface(text), newCursorPosition)
+        val content = StringUtils.converted2FlowerTypeface(text)
+        val accepted = try { ic.commitText(content, newCursorPosition) } catch (_: Exception) { false }
+        if (accepted && newCursorPosition == 1) textCache.onCommitText(content)
+        else textCache.onEditorChanged()
     }
 
     fun getTextBeforeCursor(length:Int) : String {
-        return currentInputConnection?.getTextBeforeCursor(length, 0)?.toString() ?: ""
+        if (textCache.isValid) return textCache.peekTextBeforeCursor(length)
+        return try { currentInputConnection?.getTextBeforeCursor(length, 0)?.toString() ?: "" } catch (_: Exception) { "" }
     }
 
     fun getTextAfterCursor(length: Int, flags: Int = 0) : String {
@@ -624,12 +649,14 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     fun commitTextEditMenu(id:Int) {
         currentInputConnection?.performContextMenuAction(id)
+        textCache.onEditorChanged()
     }
 
 
 
     fun performEditorAction(editorAction:Int) {
         currentInputConnection?.performEditorAction(editorAction)
+        textCache.onEditorChanged()
     }
 
     fun deleteSurroundingText(length: Int) {
@@ -638,7 +665,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     @Suppress("unused")
     fun setSelection(start: Int, end: Int) {
-        currentInputConnection?.setSelection(start, end)
+        val accepted = try { currentInputConnection?.setSelection(start, end) == true } catch (_: Exception) { false }
+        if (accepted) textCache.onSelectionMovedByIme(start, end) else textCache.onEditorChanged()
     }
 
     fun handleHardwareKeyboard(newConfig: Configuration? = null): Boolean {

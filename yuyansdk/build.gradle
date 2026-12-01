@@ -145,6 +145,11 @@ dependencies {
     // AndroidX Lifecycle
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+
+    // Instrumentation tests for editor text-cache and Rime notification behavior.
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'junit:junit:4.13.2'
 }
 
 kapt {

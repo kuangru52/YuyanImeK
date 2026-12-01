@@ -3,6 +3,9 @@ package com.yuyan.inputmethod.core
 import android.content.Context
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 class Rime(fullCheck: Boolean) {
 
@@ -14,6 +17,14 @@ class Rime(fullCheck: Boolean) {
         private var instance: Rime? = null
         private var mContext: RimeContext? = null
         private var mStatus: RimeStatus? = null
+
+        private val notificationFlow_ = MutableSharedFlow<RimeNotification>(
+            extraBufferCapacity = 8,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST
+        )
+
+        /** Rime 引擎通知流；订阅方应在生命周期内收集，不要在回调中执行耗时 UI 操作。 */
+        val notificationFlow = notificationFlow_.asSharedFlow()
 
         @JvmStatic
         fun getInstance(fullCheck: Boolean = false): Rime {
@@ -163,5 +174,11 @@ class Rime(fullCheck: Boolean) {
 
         @JvmStatic
         external fun selectRimeAssociate(index: Int): Boolean
+
+        /** 供 Rime native 通知回调调用；只做非阻塞分发。 */
+        @JvmStatic
+        fun handleRimeNotification(messageType: String, messageValue: String) {
+            notificationFlow_.tryEmit(RimeNotification.create(messageType, messageValue))
+        }
     }
 }
