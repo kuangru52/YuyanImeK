@@ -27,6 +27,7 @@ class SpeechRecognitionManager(private val context: Context) {
     private var backend: AsrBackend? = null
     @Volatile
     private var recordingThread: RecordingThread? = null
+    private val recordingLock = Any()
     @Volatile
     private var releaseRequested = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -68,7 +69,7 @@ class SpeechRecognitionManager(private val context: Context) {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun startRecognition() {
-        if (releaseRequested || recordingThread != null) {
+        if (releaseRequested || synchronized(recordingLock) { recordingThread != null }) {
             return
         }
 
@@ -129,37 +130,51 @@ class SpeechRecognitionManager(private val context: Context) {
     }
 
     private fun startRecording() {
-        if (releaseRequested) return
-        val currentBackend = synchronized(preloadLock) { backend } ?: run {
-            setState(RecognitionState.ERROR)
-            return
-        }
-        synchronized(preloadLock) { sessionId++ }
+        synchronized(recordingLock) {
+            if (releaseRequested || recordingThread != null) return
+            val currentBackend = synchronized(preloadLock) { backend } ?: run {
+                setState(RecognitionState.ERROR)
+                return
+            }
+            synchronized(preloadLock) { sessionId++ }
 
-        var preStarted: AudioRecord? = null
-        synchronized(this) {
-            preStarted = preStartedRecord
-            preStartedRecord = null
-        }
-        mainHandler.removeCallbacks(preStartTimeoutRunnable)
+            val preStarted = synchronized(this) {
+                preStartedRecord.also { preStartedRecord = null }
+            }
+            mainHandler.removeCallbacks(preStartTimeoutRunnable)
 
-        recordingThread = RecordingThread(currentBackend, preStarted)
-        recordingThread!!.setCallbacks(
-            onResult = { text -> resultCallback?.invoke(text) },
-            onPartialResult = { text -> partialResultCallback?.invoke(text) },
-            onError = { err -> errorCallback?.invoke(err, false) }
-        )
-        currentBackend.setCallbacks(
-            onResult = { text -> resultCallback?.invoke(text) },
-            onPartialResult = { text -> partialResultCallback?.invoke(text) },
-            onStateChange = { state -> setState(state) },
-            onError = { err -> errorCallback?.invoke(err, false) }
-        )
-        recordingThread!!.start()
+            val thread = RecordingThread(currentBackend, preStarted)
+            thread.setCallbacks(
+                onResult = { text -> resultCallback?.invoke(text) },
+                onPartialResult = { text -> partialResultCallback?.invoke(text) },
+                onError = { err -> errorCallback?.invoke(err, false) }
+            )
+            currentBackend.setCallbacks(
+                onResult = { text -> resultCallback?.invoke(text) },
+                onPartialResult = { text -> partialResultCallback?.invoke(text) },
+                onStateChange = { state -> setState(state) },
+                onError = { err -> errorCallback?.invoke(err, false) }
+            )
+            // Keep the worker registered until its finally block has actually completed.
+            recordingThread = thread
+            thread.start()
+        }
+    }
+
+    private fun onRecordingThreadFinished(thread: RecordingThread) {
+        val shouldReturnToIdle = synchronized(recordingLock) {
+            if (recordingThread === thread) recordingThread = null
+            thread.stopRequested && !releaseRequested
+        }
+        if (shouldReturnToIdle) {
+            mainHandler.post {
+                if (!releaseRequested) setState(RecognitionState.IDLE)
+            }
+        }
     }
 
     fun stopRecognition() {
-        val thread = recordingThread
+        val thread = synchronized(recordingLock) { recordingThread }
         if (thread == null) {
             if (loadingInProgress) {
                 loadingCancelled = true
@@ -168,19 +183,20 @@ class SpeechRecognitionManager(private val context: Context) {
             return
         }
         thread.requestStop()
-        recordingThread = null
         setState(RecognitionState.PROCESSING)
 
-        Thread {
+        // Do not clear recordingThread here. The worker owns that transition and
+        // clears it only after AudioRecord and the backend have been released.
+        Thread({
             try {
                 thread.join(JOIN_TIMEOUT_MS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
-            mainHandler.post {
-                setState(RecognitionState.IDLE)
+            if (thread.isAlive) {
+                Log.w(TAG, "Recording worker did not stop within ${JOIN_TIMEOUT_MS}ms; a new session remains blocked")
             }
-        }.start()
+        }, "AsrStopWaiter").start()
     }
 
     fun release() {
@@ -189,11 +205,9 @@ class SpeechRecognitionManager(private val context: Context) {
         loadingCancelled = true
         cancelPreStart()
 
-        // Stop and join the recording worker before releasing the ASR backend.
-        // RecordingThread.finally calls backend.stop(), so releasing the backend
-        // concurrently here can race native/JNI resources.
-        val thread = recordingThread
-        recordingThread = null
+        // The worker's finally block calls backend.stop(); release() waits for it
+        // before releasing native backend resources.
+        val thread = synchronized(recordingLock) { recordingThread }
         thread?.requestStop()
         setState(RecognitionState.PROCESSING)
 
@@ -322,56 +336,52 @@ class SpeechRecognitionManager(private val context: Context) {
         }
 
         override fun run() {
-            val audioRecord = preStarted ?: (createAudioRecord() ?: run {
-                mainHandler.post {
-                    errorCallback?.invoke("无法启动录音", false)
-                    setState(RecognitionState.ERROR)
-                }
-                return
-            })
-            this.audioRecord = audioRecord
-
-            if (!currentBackend.start()) {
-                try { audioRecord.stop(); audioRecord.release() } catch (_: Exception) {}
-                mainHandler.post {
-                    errorCallback?.invoke("启动引擎失败", false)
-                    setState(RecognitionState.ERROR)
-                }
-                return
-            }
-
+            var recorder: AudioRecord? = null
+            var backendStartAttempted = false
             try {
-                if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    audioRecord.startRecording()
+                recorder = preStarted ?: createAudioRecord()
+                if (recorder == null) {
+                    mainHandler.post {
+                        errorCallback?.invoke("无法启动录音", false)
+                        setState(RecognitionState.ERROR)
+                    }
+                    return
                 }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    errorCallback?.invoke("录音启动失败，请检查麦克风权限", true)
-                    setState(RecognitionState.ERROR)
+                audioRecord = recorder
+                if (stopRequested || releaseRequested) return
+
+                backendStartAttempted = true
+                if (!currentBackend.start()) {
+                    mainHandler.post {
+                        errorCallback?.invoke("启动引擎失败", false)
+                        setState(RecognitionState.ERROR)
+                    }
+                    return
                 }
-                return
-            }
-            mainHandler.post {
-                setState(RecognitionState.LISTENING)
-            }
 
-            val buffer = ShortArray((SAMPLE_RATE * BUFFER_SIZE_SECONDS).toInt())
-            val byteBuffer = ByteArray(buffer.size * 2)
-            var speechDetected = false
-            val preSpeechBuffer = ArrayDeque<ByteArray>()
-            val maxPreSpeechChunks = 4
+                if (!stopRequested && recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    recorder.startRecording()
+                }
+                if (stopRequested || releaseRequested) return
 
-            try {
-                while (!interrupted() && !stopRequested) {
-                    val nread = audioRecord.read(buffer, 0, buffer.size)
+                mainHandler.post { setState(RecognitionState.LISTENING) }
+
+                val buffer = ShortArray((SAMPLE_RATE * BUFFER_SIZE_SECONDS).toInt())
+                val byteBuffer = ByteArray(buffer.size * 2)
+                var speechDetected = false
+                val preSpeechBuffer = ArrayDeque<ByteArray>()
+                val maxPreSpeechChunks = 4
+
+                while (!interrupted() && !stopRequested && !releaseRequested) {
+                    val nread = recorder.read(buffer, 0, buffer.size)
                     if (nread > 0) {
                         var peak = 0
                         for (i in 0 until nread) {
-                            val s = buffer[i].toInt()
-                            byteBuffer[i * 2] = (s and 0xFF).toByte()
-                            byteBuffer[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
-                            val abs = if (s < 0) -s else s
-                            if (abs > peak) peak = abs
+                            val sample = buffer[i].toInt()
+                            byteBuffer[i * 2] = (sample and 0xFF).toByte()
+                            byteBuffer[i * 2 + 1] = ((sample shr 8) and 0xFF).toByte()
+                            val absolute = if (sample < 0) -sample else sample
+                            if (absolute > peak) peak = absolute
                         }
                         val normalized = (peak / 32768f).coerceIn(0f, 1f)
                         val spectrum = spectrumAnalyzer.analyze(buffer, nread)
@@ -383,12 +393,7 @@ class SpeechRecognitionManager(private val context: Context) {
                         val chunk = byteBuffer.copyOf(nread * 2)
                         if (!speechDetected) {
                             preSpeechBuffer.addLast(chunk)
-                            if (preSpeechBuffer.size >= maxPreSpeechChunks) {
-                                speechDetected = true
-                                while (preSpeechBuffer.isNotEmpty()) {
-                                    currentBackend.processAudioChunk(preSpeechBuffer.removeFirst())
-                                }
-                            } else if (isSpeech(chunk)) {
+                            if (preSpeechBuffer.size >= maxPreSpeechChunks || isSpeech(chunk)) {
                                 speechDetected = true
                                 while (preSpeechBuffer.isNotEmpty()) {
                                     currentBackend.processAudioChunk(preSpeechBuffer.removeFirst())
@@ -398,14 +403,34 @@ class SpeechRecognitionManager(private val context: Context) {
                             currentBackend.processAudioChunk(chunk)
                         }
                     } else if (nread < 0) {
+                        if (!stopRequested && !releaseRequested) {
+                            Log.w(TAG, "AudioRecord.read returned $nread")
+                        }
                         break
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Recording worker failed", e)
+                mainHandler.post {
+                    if (!stopRequested && !releaseRequested) {
+                        errorCallback?.invoke("录音过程发生错误：${e.message ?: "未知错误"}", false)
+                        setState(RecognitionState.ERROR)
+                    }
+                }
             } finally {
-                try { audioRecord.stop() } catch (_: Exception) { }
-                try { audioRecord.release() } catch (_: Exception) { }
-                try { currentBackend.stop() } catch (_: Exception) { }
+                try {
+                    recorder?.let {
+                        if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop()
+                    }
+                } catch (_: Exception) { }
+                try { recorder?.release() } catch (_: Exception) { }
+                audioRecord = null
+                if (backendStartAttempted) {
+                    try { currentBackend.stop() } catch (e: Exception) {
+                        Log.w(TAG, "ASR backend stop failed", e)
+                    }
+                }
+                onRecordingThreadFinished(this)
             }
         }
     }

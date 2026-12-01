@@ -78,9 +78,7 @@ abstract class DataBaseKT : RoomDatabase() {
                     "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                     "word TEXT NOT NULL, pinyin TEXT NOT NULL, " +
                     "pinyinHead TEXT NOT NULL DEFAULT '', t9 TEXT NOT NULL DEFAULT '', " +
-                    "frequency INTEGER NOT NULL DEFAULT 100, time INTEGER NOT NULL DEFAULT 0, " +
-                    "fileName TEXT NOT NULL DEFAULT '', isEnabled INTEGER NOT NULL DEFAULT 1, " +
-                    "schema TEXT NOT NULL DEFAULT '全部方案')"
+                    "frequency INTEGER NOT NULL DEFAULT 100, time INTEGER NOT NULL DEFAULT 0)"
                 db.execSQL("DROP TABLE IF EXISTS user_word_new")
                 db.execSQL(createSql)
 
@@ -98,14 +96,13 @@ abstract class DataBaseKT : RoomDatabase() {
 
                     val targetColumns = listOf(
                         "id", "word", "pinyin", "pinyinHead", "t9",
-                        "frequency", "time", "fileName", "isEnabled", "schema"
+                        "frequency", "time"
                     )
                     val sourceExpressions = listOf(
                         source("id", "NULL"), source("word", "''"),
                         source("pinyin", "''"), source("pinyinHead", "''"),
                         source("t9", "''"), source("frequency", "100"),
-                        source("time", "0"), source("fileName", "''"),
-                        source("isEnabled", "1"), source("schema", "'全部方案'")
+                        source("time", "0")
                     )
                     db.execSQL(
                         "INSERT INTO user_word_new (${targetColumns.joinToString(",")}) " +

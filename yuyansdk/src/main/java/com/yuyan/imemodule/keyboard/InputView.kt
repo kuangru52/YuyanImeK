@@ -114,6 +114,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     // 记录删除内容
     private val textBeforeCursors = StringQueue(50)
     private var imeGlassBlurWindow: com.yuyan.imemodule.service.ImeGlassBlurWindow? = null
+    private var blurListenersRegistered = false
 
     private val blurThemeUpdateListener = ManagedPreference.OnChangeListener<Any> { _, _ ->
         post {
@@ -160,6 +161,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         initView(context)
         imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+    }
+
+    private fun registerBlurListeners() {
+        if (blurListenersRegistered) return
         appPrefs.internal.keyboardBlurEnable.registerOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurStyle.registerOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurRadius.registerOnChangeListener(blurUpdateListener)
@@ -169,15 +174,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         appPrefs.internal.keyboardBlurHighlightEnable.registerOnChangeListener(blurUpdateListener)
         appPrefs.internal.keyboardBlurHighlightAlpha.registerOnChangeListener(blurUpdateListener)
         appPrefs.internal.windowCornerRadiusDp.registerOnChangeListener(cornerRadiusListener)
+        blurListenersRegistered = true
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateBlurWindow()
-    }
-
-    override fun onDetachedFromWindow() {
-        dismissBlurWindow()
+    private fun unregisterBlurListeners() {
+        if (!blurListenersRegistered) return
         appPrefs.internal.keyboardBlurEnable.unregisterOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurStyle.unregisterOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurRadius.unregisterOnChangeListener(blurUpdateListener)
@@ -187,6 +188,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         appPrefs.internal.keyboardBlurHighlightEnable.unregisterOnChangeListener(blurUpdateListener)
         appPrefs.internal.keyboardBlurHighlightAlpha.unregisterOnChangeListener(blurUpdateListener)
         appPrefs.internal.windowCornerRadiusDp.unregisterOnChangeListener(cornerRadiusListener)
+        blurListenersRegistered = false
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        registerBlurListeners()
+        updateBlurWindow()
+    }
+
+    override fun onDetachedFromWindow() {
+        dismissBlurWindow()
+        unregisterBlurListeners()
         super.onDetachedFromWindow()
     }
 
@@ -196,7 +209,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (changed || imeGlassBlurWindow != null) {
+        // Bounds changes are the only layout events that require repositioning the blur window.
+        // Avoid a WindowManager update on every layout pass while the dialog exists.
+        if (changed) {
             updateBlurWindow()
         }
     }

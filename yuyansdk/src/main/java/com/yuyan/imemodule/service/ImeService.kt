@@ -252,19 +252,31 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     override fun onDestroy() {
         android.util.Log.w("ImeLifecycle", "ImeService onDestroy")
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        store.clear()
-        super.onDestroy()
-        DictDecoder.candidatesLiveData.removeObserver(candidatesObserver)
-        getInstance().input.showVirtualKeyboardOnPhysicalKeyboard.unregisterOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
-        removeOnChangedListener(onThemeChangeListener)
-        getInstance().internal.clipboardUpdateContent.unregisterOnChangeListener(clipboardUpdateContentListener)
-        KeyboardManager.instance.release()
+
+        // Stop producers and detach observers before destroying the service-owned views.
         try {
             if (spaceVoiceRecognitionHandlerLazy.isInitialized()) {
                 spaceVoiceRecognitionHandlerLazy.value.release()
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("ImeLifecycle", "Failed to release voice recognition", e)
+        }
+
+        DictDecoder.candidatesLiveData.removeObserver(candidatesObserver)
+        getInstance().input.showVirtualKeyboardOnPhysicalKeyboard.unregisterOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
+        removeOnChangedListener(onThemeChangeListener)
+        getInstance().internal.clipboardUpdateContent.unregisterOnChangeListener(clipboardUpdateContentListener)
+
+        try {
+            KeyboardManager.instance.release()
+        } catch (e: Exception) {
+            android.util.Log.w("ImeLifecycle", "Failed to release keyboard manager", e)
+        }
+        com.yuyan.imemodule.service.ImeGlassBlurWindow.dismissGlobal()
+
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+        super.onDestroy()
     }
 
     @Volatile
