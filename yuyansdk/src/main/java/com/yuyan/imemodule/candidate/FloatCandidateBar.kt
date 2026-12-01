@@ -226,7 +226,7 @@ class FloatCandidateBar(context: Context?, attrs: AttributeSet?) : RelativeLayou
         initCandidateView()
         mComposingView.setTextColor(textColor)
         val activeTheme = ThemeManager.activeTheme
-        val isBlurEnabled = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue()
+        val isBlurEnabled = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
         val isNightMode = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val baseColor = activeTheme.keyboardColor
         val backgroundColor = if (isBlurEnabled) {

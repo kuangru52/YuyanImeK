@@ -406,8 +406,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             false,
             R.string.keyboard_blur_enable_summary,
             enableUiOn = {
-                val theme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
-                theme.backgroundImage == null && theme.keyboardResources == 0
+                com.yuyan.imemodule.data.theme.ThemeManager.isBlurAllowed()
             }
         )
         val keyboardBlurStyle = list(

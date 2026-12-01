@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
+import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
 import com.yuyan.imemodule.data.theme.bds.BdsSkin
 import com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer
@@ -644,7 +645,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                 mSharedCapDrawable.setBounds(left, top, right, bottom - shadowDepth)
                 mSharedCapDrawable.draw(canvas)
             } else {
-                val isBlurActive = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue()
+                val isBlurActive = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(mActiveTheme)
                 mSharedCapDrawable.shape = GradientDrawable.RECTANGLE
                 mSharedCapDrawable.cornerRadii = radii
                 mSharedCapDrawable.setColor(background)

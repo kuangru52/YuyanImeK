@@ -224,7 +224,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val targetView = if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) vBackgroundBlur else mLlMainKeyboardCard
         if (targetView.width <= 0 || targetView.height <= 0) return
 
+        val activeTheme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
         val enabled = appPrefs.internal.keyboardBlurEnable.getValue() &&
+            com.yuyan.imemodule.data.theme.ThemeManager.isBlurAllowed(activeTheme) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         val radiusPx = dp(appPrefs.internal.keyboardBlurRadius.getValue())
         val cornerPx = dp(appPrefs.internal.windowCornerRadiusDp.getValue()).toFloat()
@@ -479,7 +481,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         foregroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
         val radiusPx = dp(radiusDp).toFloat()
         val baseColor = activeTheme.keyboardColor
-        val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue()
+        val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
 
         val isNightMode = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val blurStyle = appPrefs.internal.keyboardBlurStyle.getValue()
