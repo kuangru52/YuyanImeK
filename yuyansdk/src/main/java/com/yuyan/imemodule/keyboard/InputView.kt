@@ -160,7 +160,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             )
         }
         initView(context)
-        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+        imeGlassBlurWindow?.dispose()
+        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
     }
 
     private fun registerBlurListeners() {
@@ -221,26 +222,23 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val token = windowToken ?: return
         val vBackgroundBlur: View = mSkbRoot.findViewById(R.id.v_background_blur)
         val targetView = if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) vBackgroundBlur else mLlMainKeyboardCard
-        val totalHeight = targetView.height
-        if (totalHeight > 0 && targetView.width > 0) {
-            val env = com.yuyan.imemodule.singleton.EnvironmentSingleton.instance
-            val activeTheme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
-            val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
-            val radiusPx = dp(radiusDp).toFloat()
-            val isFloat = env.keyboardModeFloat
-            val isTouchBottom = DevicesUtils.isKeyboardTouchingScreenBottom(targetView)
-            val detectedScreenRadiusPx = if (isTouchBottom) DevicesUtils.getScreenBottomCornerRadiusPx(targetView) else 0f
-            val bottomRadiusPx = if (isFloat) radiusPx else (if (isTouchBottom && detectedScreenRadiusPx > 0f) detectedScreenRadiusPx else 0f)
-            val themeBgColor = activeTheme.keyboardColor
+        if (targetView.width <= 0 || targetView.height <= 0) return
 
-            imeGlassBlurWindow?.updateBlurWindow(
-                anchorView = targetView,
-                totalHeight = totalHeight,
-                windowToken = token,
-                bottomRadiusPx = bottomRadiusPx,
-                customBaseColor = themeBgColor
-            )
-        }
+        val enabled = appPrefs.internal.keyboardBlurEnable.getValue() &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        val radiusPx = dp(appPrefs.internal.keyboardBlurRadius.getValue())
+        val cornerPx = dp(appPrefs.internal.windowCornerRadiusDp.getValue()).toFloat()
+        val location = IntArray(2)
+        targetView.getLocationInWindow(location)
+        val bounds = android.graphics.Rect(
+            location[0], location[1],
+            location[0] + targetView.width,
+            location[1] + targetView.height
+        )
+
+        imeGlassBlurWindow?.configure(enabled, radiusPx, cornerPx)
+        imeGlassBlurWindow?.setRegion(bounds)
+        imeGlassBlurWindow?.setVisible(enabled && token != null)
     }
 
     fun dismissBlurWindow() {
@@ -1387,7 +1385,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             isAddPhrases = true
             KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
             initView(context)
-            imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+            imeGlassBlurWindow?.dispose()
+            imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
             if (extra != null) {
                 DataBaseKT.instance.quickPhraseDao().deleteByContent(extra.content)
                 mAddPhrasesLayout.setExtraData(extra)
@@ -1442,7 +1441,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (keyCode == KeyEvent.KEYCODE_ENTER) {
                 isAddPhrases = false
                 initView(context)
-                imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+                imeGlassBlurWindow?.dispose()
+                imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
                 onSettingsMenuClick(SkbMenuMode.Phrases)
             }
         } else {
@@ -1597,7 +1597,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     override fun onWindowShown() {
         chinesePredictionMode = appPrefs.input.chinesePredictionMode.getValue()
         initView(context)
-        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+        imeGlassBlurWindow?.dispose()
+        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
         updateTheme()
         ensureKeyboardVisible()
     }
@@ -1607,7 +1608,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             isAddPhrases = false
             mAddPhrasesLayout.addPhrasesHandle()
             initView(context)
-        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+        imeGlassBlurWindow?.dispose()
+        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
         }
         resetToIdleState()
     }
@@ -1642,7 +1644,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     override fun setConfiguration(newConfig: Configuration) {
         initView(context)
-        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context)
+        imeGlassBlurWindow?.dispose()
+        imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
     }
 
     private var selStart = 0

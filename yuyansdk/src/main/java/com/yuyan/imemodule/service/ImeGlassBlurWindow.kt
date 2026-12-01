@@ -3,382 +3,347 @@ package com.yuyan.imemodule.service
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.Drawable
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
-import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
+import java.lang.reflect.Constructor
+import java.lang.reflect.Method
+import java.util.WeakHashMap
+import java.util.function.Consumer
 
-import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.prefs.AppPrefs
-import com.yuyan.imemodule.prefs.behavior.KeyboardBlurStyle
-import com.yuyan.imemodule.utils.DevicesUtils
-
-class ImeGlassBlurWindow(private val context: Context) {
-
+/**
+ * CyIME-style live blur child window.
+ * The blur is a bounded TYPE_APPLICATION_MEDIA child of the IME window. It does not
+ * draw a custom mask/highlight layer and does not change the IME host window's system bars.
+ */
+internal class ImeGlassBlurWindow(
+    private val context: Context,
+    private val parentDecor: () -> View?
+) {
     companion object {
-        private var globalBlurDialog: Dialog? = null
-        private var currentWindowToken: IBinder? = null
+        private const val TAG = "ImeGlassBlurWindow"
+        private val instances = WeakHashMap<ImeGlassBlurWindow, Boolean>()
 
         fun dismissGlobal() {
-            try {
-                if (globalBlurDialog?.isShowing == true) {
-                    globalBlurDialog?.dismiss()
-                }
-            } catch (e: Throwable) {
-                e.printStackTrace()
-            } finally {
-                globalBlurDialog = null
-                currentWindowToken = null
-            }
+            val copy = synchronized(instances) { instances.keys.toList() }
+            copy.forEach { it.dispose() }
         }
     }
 
-    private data class BlurConfig(
-        val blurRadiusDp: Int,
-        val maskAlphaPercent: Int,
-        val maskColorHex: String,
-        val highlightEnable: Boolean,
-        val highlightAlphaPercent: Int
-    )
+    private var enabled = false
+    private var visible = false
+    private var disposed = false
+    private var blurRadiusPx = 0
+    private var cornerRadiusPx = 0f
+    private var region: Rect? = null
+    private var dialog: Dialog? = null
+    private var background: GradientDrawable? = null
+    private var boundToken: IBinder? = null
+    private var failedToken: IBinder? = null
+    private var appliedRegion: Rect? = null
+    private var appliedBlurRadius = -1
+    private var appliedCornerRadius = -1f
+    private var appliedSamsungBlur = false
+    private var observedParent: View? = null
+    private var availabilityManager: WindowManager? = null
+    private var availabilityListener: Consumer<Boolean>? = null
+    private var availabilityGeneration = 0
+    private var registeringAvailability = false
+    private var availabilityRegistrationFailed = false
+    private var blurAvailable = false
 
-    fun updateBlurWindow(
-        anchorView: View,
-        totalHeight: Int,
-        windowToken: IBinder?,
-        bottomRadiusPx: Float = -1f,
-        customBaseColor: Int = 0
-    ) {
+    init { synchronized(instances) { instances[this] = true } }
+
+    private val parentAttachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = refresh()
+        override fun onViewDetachedFromWindow(view: View) {
+            removeWindow()
+            failedToken = null
+        }
+    }
+    private val parentLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
+
+    fun configure(enabled: Boolean, blurRadiusPx: Int, cornerRadiusPx: Float = 0f) {
+        val radius = blurRadiusPx.coerceAtLeast(0)
+        val corner = cornerRadiusPx.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        if (this.enabled == enabled && this.blurRadiusPx == radius && this.cornerRadiusPx == corner) return
+        if (this.enabled != enabled) failedToken = null
+        this.enabled = enabled
+        this.blurRadiusPx = radius
+        this.cornerRadiusPx = corner
+        refresh()
+    }
+
+    fun setRegion(bounds: Rect?) {
+        val next = bounds?.takeUnless { it.isEmpty }?.let(::Rect)
+        if (region == next) return
+        region = next
+        refresh()
+    }
+
+    fun setVisible(visible: Boolean) {
+        if (this.visible != visible) failedToken = null
+        this.visible = visible
+        refresh()
+    }
+
+    fun refresh() {
+        if (disposed || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !enabled || !visible || blurRadiusPx == 0) {
+            stopObservingAvailability()
+            observeParent(null)
+            removeWindow()
+            return
+        }
+        observeAvailability()
+        if (!blurAvailable && !SamsungWindowBlur.usableFor(context)) {
+            observeParent(null)
+            removeWindow()
+            return
+        }
+        val parent = parentDecor()
+        observeParent(parent)
+        val token = parent?.windowToken
+        val bounds = region
+        if (parent == null || !parent.isAttachedToWindow || token == null || bounds == null) {
+            removeWindow()
+            return
+        }
+        if (token == failedToken) return
+        if (dialog != null && boundToken != token) removeWindow()
         try {
-            val appPrefs = AppPrefs.getInstance()
-            val blurEnable = appPrefs.internal.keyboardBlurEnable.getValue()
-            if (!blurEnable || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || windowToken == null || !anchorView.isAttachedToWindow) {
-                dismissGlobal()
-                return
+            val current = dialog ?: createWindow(parent, token).also {
+                dialog = it
+                boundToken = token
             }
-
-            if (globalBlurDialog != null && (currentWindowToken != windowToken || globalBlurDialog?.isShowing != true)) {
-                dismissGlobal()
-            }
-
-            val width = anchorView.width
-            val height = if (totalHeight > 0) totalHeight else anchorView.height
-
-            if (width <= 0 || height <= 0) {
-                dismissGlobal()
-                return
-            }
-
-            val isNightMode = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val blurStyle = appPrefs.internal.keyboardBlurStyle.getValue()
-
-            val config = when (blurStyle) {
-                KeyboardBlurStyle.DEFAULT -> {
-                    val radius = appPrefs.internal.keyboardBlurRadius.getValue()
-                    val alpha = if (isNightMode) appPrefs.internal.keyboardBlurAlphaDark.getValue() else appPrefs.internal.keyboardBlurAlphaLight.getValue()
-                    val effectiveAlpha = if (alpha == 60) appPrefs.internal.keyboardBlurAlpha.getValue() else alpha
-                    BlurConfig(radius, effectiveAlpha, if (isNightMode) "#18181C" else "#FFFFFF", highlightEnable = false, highlightAlphaPercent = 0)
-                }
-                KeyboardBlurStyle.GLASS -> {
-                    BlurConfig(45, if (isNightMode) 30 else 25, if (isNightMode) "#202025" else "#FFFFFF", highlightEnable = true, highlightAlphaPercent = 40)
-                }
-                KeyboardBlurStyle.SOFT_GLASS -> {
-                    BlurConfig(65, if (isNightMode) 50 else 45, if (isNightMode) "#121215" else "#FAFAFC", highlightEnable = true, highlightAlphaPercent = 25)
-                }
-                KeyboardBlurStyle.HYPEROS_FROST -> {
-                    BlurConfig(40, if (isNightMode) 22 else 18, if (isNightMode) "#1C1C1E" else "#F5F5F7", highlightEnable = true, highlightAlphaPercent = 35)
-                }
-                KeyboardBlurStyle.COLOROS_MATERIAL -> {
-                    BlurConfig(50, if (isNightMode) 28 else 22, if (isNightMode) "#161B22" else "#F0F4F8", highlightEnable = true, highlightAlphaPercent = 30)
-                }
-                KeyboardBlurStyle.CUSTOM -> {
-                    val radius = appPrefs.internal.keyboardBlurRadius.getValue()
-                    val alpha = if (isNightMode) appPrefs.internal.keyboardBlurAlphaDark.getValue() else appPrefs.internal.keyboardBlurAlphaLight.getValue()
-                    val highlight = appPrefs.internal.keyboardBlurHighlightEnable.getValue()
-                    val hlAlpha = appPrefs.internal.keyboardBlurHighlightAlpha.getValue()
-                    BlurConfig(radius, alpha, if (isNightMode) "#18181C" else "#FFFFFF", highlightEnable = highlight, highlightAlphaPercent = hlAlpha)
-                }
-            }
-
-            val blurRadiusPx = DevicesUtils.dip2px(config.blurRadiusDp)
-
-            val windowContext = anchorView.display?.let { context.createDisplayContext(it) } ?: context
-
-            if (globalBlurDialog == null) {
-                currentWindowToken = windowToken
-                globalBlurDialog = Dialog(windowContext, android.R.style.Theme_Translucent_NoTitleBar).apply {
-                    requestWindowFeature(Window.FEATURE_NO_TITLE)
-                    setCancelable(false)
-                    setCanceledOnTouchOutside(false)
-                    setContentView(View(windowContext))
-                    window?.let { w ->
-                        w.setLayout(1, 1)
-                        w.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                        w.navigationBarColor = Color.TRANSPARENT
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            w.isNavigationBarContrastEnforced = false
-                        }
-                        WindowCompat.setDecorFitsSystemWindows(w, false)
-
-                        w.setFlags(
-                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        )
-                    }
-                }
-            }
-
-            val dialog = globalBlurDialog ?: return
-            val window = dialog.window ?: return
-
-            window.navigationBarColor = Color.TRANSPARENT
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                window.isNavigationBarContrastEnforced = false
-            }
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-
-            val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
-            val radiusPx = DevicesUtils.dip2px(radiusDp).toFloat()
-            val actualBottomRadius = if (bottomRadiusPx >= 0f) bottomRadiusPx else radiusPx
-            val cornerRadii = floatArrayOf(
-                radiusPx, radiusPx,
-                radiusPx, radiusPx,
-                actualBottomRadius, actualBottomRadius,
-                actualBottomRadius, actualBottomRadius
-            )
-
-            val themeBgColor = customBaseColor.takeIf { it != 0 } ?: ThemeManager.activeTheme.keyboardColor
-            val baseColor = try {
-                if (themeBgColor != 0) {
-                    themeBgColor
-                } else {
-                    config.maskColorHex.toColorInt()
-                }
-            } catch (_: Throwable) {
-                if (isNightMode) Color.BLACK else Color.WHITE
-            }
-            val maskAlpha255 = ((config.maskAlphaPercent / 100f) * 255).toInt().coerceIn(0, 255)
-            val maskColorArgb = Color.argb(maskAlpha255, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-
-            val maskDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(maskColorArgb)
-                setCornerRadii(cornerRadii)
-                setBounds(0, 0, width, height)
-            }
-
-            val highlightDrawable = if (config.highlightEnable && config.highlightAlphaPercent > 0) {
-                val highlightStrokePx = DevicesUtils.dip2px(1)
-                val hlAlpha255 = ((config.highlightAlphaPercent / 100f) * 255).toInt().coerceIn(0, 255)
-                val strokeColor = if (isNightMode) {
-                    Color.argb((hlAlpha255 * 0.75f).toInt(), 255, 255, 255)
-                } else {
-                    Color.argb(hlAlpha255, 255, 255, 255)
-                }
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.TRANSPARENT)
-                    setStroke(highlightStrokePx, strokeColor)
-                    setCornerRadii(cornerRadii)
-                    setBounds(0, 0, width, height)
-                }
-            } else null
-
-            val finalBackground = object : Drawable() {
-                override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
-                    super.setBounds(left, top, right, bottom)
-                    maskDrawable.setBounds(left, top, right, bottom)
-                    highlightDrawable?.setBounds(left, top, right, bottom)
-                }
-
-                override fun draw(canvas: android.graphics.Canvas) {
-                    maskDrawable.draw(canvas)
-                    highlightDrawable?.draw(canvas)
-                }
-
-                override fun setAlpha(alpha: Int) {
-                    maskDrawable.alpha = alpha
-                    highlightDrawable?.alpha = alpha
-                }
-
-                override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
-                    maskDrawable.colorFilter = colorFilter
-                    highlightDrawable?.colorFilter = colorFilter
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-
-                override fun getOutline(outline: android.graphics.Outline) {
-                    val r = bounds
-                    val w = if (r.width() > 0) r.width() else width
-                    val h = if (r.height() > 0) r.height() else height
-                    val rad = if (radiusPx > 0f) radiusPx else 1f
-                    outline.setRoundRect(0, 0, w, h, rad)
-                }
-            }.apply {
-                setBounds(0, 0, width, height)
-            }
-
-            window.setBackgroundDrawable(finalBackground)
-
-            val location = IntArray(2)
-            anchorView.getLocationOnScreen(location)
-
-            val lp = WindowManager.LayoutParams().apply {
-                copyFrom(window.attributes)
-                type = WindowManager.LayoutParams.TYPE_APPLICATION_MEDIA
-                token = windowToken
-                gravity = Gravity.TOP or Gravity.START
-                this.x = location[0]
-                this.y = location[1]
-                this.width = width
-                this.height = height
-                flags = flags or
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            }
-
-            try {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.setBackgroundBlurRadius(blurRadiusPx)
-            } catch (e: Throwable) {
-                e.printStackTrace()
-            }
-
-            // The blur dialog is a visual overlay only. System-bar icon appearance
-            // belongs to the IME host window; changing it here can override the
-            // host window (notably in light system mode).
-
-            applyVendorBlurFlags(window, blurStyle)
-
-            window.setLayout(width, height)
-            window.setGravity(Gravity.TOP or Gravity.START)
-            window.attributes = lp
-
-            if (dialog.isShowing) {
-                try {
-                    window.windowManager?.updateViewLayout(window.decorView, lp)
-                } catch (_: Throwable) {}
-            } else {
-                try {
-                    dialog.show()
-                } catch (e: Throwable) {
-                    e.printStackTrace()
-                }
-            }
-
-            window.decorView.clipToOutline = true
-            window.decorView.setPadding(0, 0, 0, 0)
-            window.decorView.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val w = if (view.width > 0) view.width else width
-                    val h = if (view.height > 0) view.height else height
-                    outline.setRoundRect(0, 0, w, h, radiusPx)
-                }
-            }
-            window.decorView.invalidateOutline()
-        } catch (e: Throwable) {
-            e.printStackTrace()
-        }
-    }
-
-    @Suppress("PrivateApi", "DiscouragedPrivateApi")
-    private fun applyVendorBlurFlags(window: Window, blurStyle: KeyboardBlurStyle) {
-        val lp = window.attributes
-        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
-        val brand = Build.BRAND.orEmpty().lowercase()
-
-        val isXiaomi = manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || brand.contains("poco")
-        val isOppo = manufacturer.contains("oppo") || manufacturer.contains("oneplus") || manufacturer.contains("realme")
-        val isVivo = manufacturer.contains("vivo") || manufacturer.contains("iqoo")
-        val isSamsung = manufacturer.contains("samsung")
-        val isHuawei = manufacturer.contains("huawei") || manufacturer.contains("honor")
-
-        if (isXiaomi || blurStyle == KeyboardBlurStyle.HYPEROS_FROST) {
-            try {
-                val miuiFlagsClass = Class.forName("android.view.MiuiWindowManager\$LayoutParams")
-                val extraFlagBlur = miuiFlagsClass.getField("EXTRA_FLAG_BACKGROUND_BLUR").getInt(null)
-                val extraFlagsField = lp.javaClass.getField("extraFlags")
-                val currentExtraFlags = extraFlagsField.getInt(lp)
-                extraFlagsField.setInt(lp, currentExtraFlags or extraFlagBlur)
-            } catch (_: Throwable) {}
-        }
-
-        if (isOppo || blurStyle == KeyboardBlurStyle.COLOROS_MATERIAL) {
-            try {
-                val oplusFlagsClass = Class.forName("com.oplus.view.OplusWindowManager\$LayoutParams")
-                val extraFlagBlur = oplusFlagsClass.getField("EXTRA_FLAG_WINDOW_BLUR").getInt(null)
-                val extraFlagsField = lp.javaClass.getField("extraFlags")
-                val currentExtraFlags = extraFlagsField.getInt(lp)
-                extraFlagsField.setInt(lp, currentExtraFlags or extraFlagBlur)
-            } catch (_: Throwable) {}
-        }
-
-        if (isVivo) {
-            try {
-                val vivoFlagsClass = Class.forName("com.vivo.view.VivoWindowManager\$LayoutParams")
-                val extraFlagBlur = vivoFlagsClass.getField("EXTRA_FLAG_WINDOW_BLUR").getInt(null)
-                val extraFlagsField = lp.javaClass.getField("extraFlags")
-                val currentExtraFlags = extraFlagsField.getInt(lp)
-                extraFlagsField.setInt(lp, currentExtraFlags or extraFlagBlur)
-            } catch (_: Throwable) {
-                try {
-                    val vivoFlagsClass = Class.forName("android.view.VivoWindowManager\$LayoutParams")
-                    val extraFlagBlur = vivoFlagsClass.getField("EXTRA_FLAG_BLUR").getInt(null)
-                    val extraFlagsField = lp.javaClass.getField("extraFlags")
-                    val currentExtraFlags = extraFlagsField.getInt(lp)
-                    extraFlagsField.setInt(lp, currentExtraFlags or extraFlagBlur)
-                } catch (_: Throwable) {}
-            }
-        }
-
-        if (isSamsung) {
-            try {
-                val semAddExtensionFlagsMethod = lp.javaClass.getMethod("semAddExtensionFlags", Int::class.javaPrimitiveType ?: java.lang.Integer.TYPE)
-                semAddExtensionFlagsMethod.invoke(lp, 1 shl 6) // SEM_EXTENSION_FLAG_BLUR
-            } catch (_: Throwable) {
-                try {
-                    val semWindowBlurMethod = window.javaClass.getMethod("semSetWindowBlurEnabled", Boolean::class.javaPrimitiveType ?: java.lang.Boolean.TYPE)
-                    semWindowBlurMethod.invoke(window, true)
-                } catch (_: Throwable) {}
-            }
-        }
-
-        if (isHuawei) {
-            try {
-                val hwFlagsField = lp.javaClass.getField("hwFlags")
-                val currentHwFlags = hwFlagsField.getInt(lp)
-                hwFlagsField.setInt(lp, currentHwFlags or 0x00008000) // HW_FLAG_BACKGROUND_BLUR
-            } catch (_: Throwable) {}
+            updateWindow(current.window ?: return, bounds)
+            if (!current.isShowing) current.show()
+        } catch (error: RuntimeException) {
+            failedToken = token
+            removeWindow()
+            Log.w(TAG, "CyIME-style blur child unavailable", error)
         }
     }
 
     fun dismiss() {
-        dismissGlobal()
+        setVisible(false)
+    }
+
+    fun dispose() {
+        disposed = true
+        visible = false
+        stopObservingAvailability()
+        observeParent(null)
+        removeWindow()
+        synchronized(instances) { instances.remove(this) }
+    }
+
+    private fun observeAvailability() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || availabilityListener != null || availabilityRegistrationFailed) return
+        registeringAvailability = true
+        try {
+            val manager = checkNotNull(context.getSystemService(WindowManager::class.java))
+            val generation = ++availabilityGeneration
+            val listener = Consumer<Boolean> { available ->
+                if (generation != availabilityGeneration || disposed) return@Consumer
+                val changed = blurAvailable != available
+                blurAvailable = available
+                if (available && changed) failedToken = null
+                if (changed && !registeringAvailability) refresh()
+            }
+            availabilityManager = manager
+            availabilityListener = listener
+            blurAvailable = manager.isCrossWindowBlurEnabled
+            manager.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+        } catch (error: RuntimeException) {
+            stopObservingAvailability()
+            availabilityRegistrationFailed = true
+            Log.w(TAG, "Unable to observe cross-window blur availability", error)
+        } finally {
+            registeringAvailability = false
+        }
+    }
+
+    private fun stopObservingAvailability() {
+        val manager = availabilityManager
+        val listener = availabilityListener
+        availabilityManager = null
+        availabilityListener = null
+        availabilityGeneration++
+        blurAvailable = false
+        availabilityRegistrationFailed = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager != null && listener != null) {
+            try { manager.removeCrossWindowBlurEnabledListener(listener) }
+            catch (error: RuntimeException) { Log.w(TAG, "Unable to remove blur listener", error) }
+        }
+    }
+
+    private fun observeParent(parent: View?) {
+        if (observedParent === parent) return
+        observedParent?.removeOnAttachStateChangeListener(parentAttachListener)
+        observedParent?.removeOnLayoutChangeListener(parentLayoutListener)
+        observedParent = parent
+        parent?.addOnAttachStateChangeListener(parentAttachListener)
+        parent?.addOnLayoutChangeListener(parentLayoutListener)
+    }
+
+    private fun createWindow(parent: View, token: IBinder): Dialog {
+        val windowContext = parent.display?.let(context::createDisplayContext) ?: context
+        val child = Dialog(windowContext, android.R.style.Theme_InputMethod)
+        child.setCancelable(false)
+        child.setCanceledOnTouchOutside(false)
+        val window = checkNotNull(child.window)
+        window.requestFeature(Window.FEATURE_NO_TITLE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.TRANSPARENT)
+        }
+        window.setBackgroundDrawable(background)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setDimAmount(0f)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        window.attributes = window.attributes.apply {
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_MEDIA
+            this.token = token
+            gravity = Gravity.TOP or Gravity.START
+            flags = (flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) and
+                (WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN).inv()
+            format = PixelFormat.TRANSLUCENT
+            windowAnimations = 0
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setFitInsetsTypes(0)
+            setTitle("YuyanImeK CyIME-style keyboard blur")
+        }
+        window.decorView.setPadding(0, 0, 0, 0)
+        window.decorView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        window.setContentView(View(windowContext))
+        window.setWindowAnimations(0)
+        return child
+    }
+
+    private fun updateWindow(window: Window, bounds: Rect) {
+        if (appliedRegion != bounds) {
+            window.attributes = window.attributes.apply {
+                x = bounds.left
+                y = bounds.top
+                width = bounds.width()
+                height = bounds.height()
+            }
+            appliedRegion = Rect(bounds)
+        }
+        val corner = cornerRadiusPx.coerceAtMost(minOf(bounds.width(), bounds.height()) / 2f)
+        val cornerChanged = appliedCornerRadius != corner
+        if (cornerChanged) {
+            background?.cornerRadius = corner
+            window.decorView.invalidateOutline()
+            appliedCornerRadius = corner
+        }
+        val useSamsung = !blurAvailable && SamsungWindowBlur.usableFor(context)
+        if (appliedBlurRadius != blurRadiusPx || appliedSamsungBlur != useSamsung ||
+            (useSamsung && cornerChanged)) {
+            if (useSamsung) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.setBackgroundBlurRadius(0)
+                }
+                check(SamsungWindowBlur.apply(window.decorView, blurRadiusPx, corner)) {
+                    "One UI window blur rejected"
+                }
+            } else {
+                if (appliedSamsungBlur) SamsungWindowBlur.clear(window.decorView)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.setBackgroundBlurRadius(blurRadiusPx)
+                }
+            }
+            appliedSamsungBlur = useSamsung
+            appliedBlurRadius = blurRadiusPx
+        }
+    }
+
+    private fun removeWindow() {
+        val previous = dialog
+        dialog = null
+        background = null
+        boundToken = null
+        appliedRegion = null
+        appliedBlurRadius = -1
+        appliedCornerRadius = -1f
+        val clearSamsungBlur = appliedSamsungBlur
+        appliedSamsungBlur = false
+        if (previous != null) {
+            if (clearSamsungBlur) previous.window?.decorView?.let(SamsungWindowBlur::clear)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    previous.window?.setBackgroundBlurRadius(0)
+                }
+            } catch (_: RuntimeException) { }
+            try { previous.dismiss() } catch (error: RuntimeException) { Log.w(TAG, "Unable to dismiss blur child", error) }
+        }
+    }
+}
+
+
+/** CyIME's optional One UI live-blur fallback, adapted without its app-specific platform layer. */
+private object SamsungWindowBlur {
+    private data class Api(
+        val builder: Constructor<*>, val mode: Int,
+        val radius: Method, val color: Method, val corners: Method,
+        val build: Method, val apply: Method
+    )
+
+    private val api: Api? by lazy {
+        if (!Build.MANUFACTURER.equals("samsung", ignoreCase = true) || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null
+        else runCatching {
+            val info = Class.forName("android.view.SemBlurInfo")
+            val builder = Class.forName("android.view.SemBlurInfo\$Builder")
+            fun Class<*>.method(name: String, vararg types: Class<*>): Method =
+                runCatching { getMethod(name, *types) }.getOrElse { getMethod("hidden_$name", *types) }
+            Api(
+                builder.getConstructor(Int::class.javaPrimitiveType),
+                info.getField("BLUR_MODE_WINDOW").getInt(null),
+                builder.method("setRadius", Int::class.javaPrimitiveType!!),
+                builder.method("setBackgroundColor", Int::class.javaPrimitiveType!!),
+                builder.method("setBackgroundCornerRadius", Float::class.javaPrimitiveType!!),
+                builder.method("build"), View::class.java.method("semSetBlurInfo", info)
+            )
+        }.getOrNull()
+    }
+
+    fun usableFor(context: Context): Boolean = api != null &&
+        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true
+
+    fun apply(view: View, radiusPx: Int, cornerRadiusPx: Float): Boolean {
+        val methods = api ?: return false
+        return runCatching {
+            val builder = methods.builder.newInstance(methods.mode)
+            methods.radius.invoke(builder, radiusPx.coerceAtLeast(0))
+            methods.color.invoke(builder, Color.TRANSPARENT)
+            methods.corners.invoke(builder, cornerRadiusPx)
+            methods.apply.invoke(view, methods.build.invoke(builder))
+        }.isSuccess
+    }
+
+    fun clear(view: View) {
+        val methods = api ?: return
+        runCatching { methods.apply.invoke(view, null) }
     }
 }
