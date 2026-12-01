@@ -133,16 +133,14 @@ class ImeGlassBlurWindow(private val context: Context) {
                                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
                                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                                    WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
                                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                                    WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         )
                     }
                 }
@@ -262,22 +260,19 @@ class ImeGlassBlurWindow(private val context: Context) {
                         WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-                        WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND
             }
 
             try {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 window.setBackgroundBlurRadius(blurRadiusPx)
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
 
-            val isSystemDark = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)
-            val isKeyboardDark = ThemeManager.isThemeDark()
-            val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.isAppearanceLightStatusBars = !isSystemDark
-            controller.isAppearanceLightNavigationBars = !isKeyboardDark
+            // The blur dialog is a visual overlay only. System-bar icon appearance
+            // belongs to the IME host window; changing it here can override the
+            // host window (notably in light system mode).
 
             applyVendorBlurFlags(window, blurStyle)
 

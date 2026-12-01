@@ -25,7 +25,10 @@ class SpeechRecognitionManager(private val context: Context) {
     }
 
     private var backend: AsrBackend? = null
+    @Volatile
     private var recordingThread: RecordingThread? = null
+    @Volatile
+    private var releaseRequested = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var sessionId = 0
@@ -65,7 +68,7 @@ class SpeechRecognitionManager(private val context: Context) {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun startRecognition() {
-        if (recordingThread != null) {
+        if (releaseRequested || recordingThread != null) {
             return
         }
 
@@ -108,7 +111,7 @@ class SpeechRecognitionManager(private val context: Context) {
                         return@Thread
                     }
                     mainHandler.post {
-                        if (recordingThread == null && !loadingCancelled) {
+                        if (!releaseRequested && recordingThread == null && !loadingCancelled) {
                             startRecording()
                         }
                     }
@@ -126,6 +129,7 @@ class SpeechRecognitionManager(private val context: Context) {
     }
 
     private fun startRecording() {
+        if (releaseRequested) return
         val currentBackend = synchronized(preloadLock) { backend } ?: run {
             setState(RecognitionState.ERROR)
             return
@@ -163,7 +167,7 @@ class SpeechRecognitionManager(private val context: Context) {
             }
             return
         }
-        thread.stopRequested = true
+        thread.requestStop()
         recordingThread = null
         setState(RecognitionState.PROCESSING)
 
@@ -180,15 +184,47 @@ class SpeechRecognitionManager(private val context: Context) {
     }
 
     fun release() {
-        stopRecognition()
-        val b = synchronized(preloadLock) {
-            val tmp = backend
-            backend = null
-            tmp
-        }
-        if (b != null) {
-            Thread { b.release() }.start()
-        }
+        if (releaseRequested) return
+        releaseRequested = true
+        loadingCancelled = true
+        cancelPreStart()
+
+        // Stop and join the recording worker before releasing the ASR backend.
+        // RecordingThread.finally calls backend.stop(), so releasing the backend
+        // concurrently here can race native/JNI resources.
+        val thread = recordingThread
+        recordingThread = null
+        thread?.requestStop()
+        setState(RecognitionState.PROCESSING)
+
+        Thread({
+            try {
+                thread?.join()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+
+            val backendToRelease = synchronized(preloadLock) {
+                while (isPreloading) {
+                    try {
+                        preloadLock.wait()
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                }
+                val current = backend
+                backend = null
+                current
+            }
+            try {
+                backendToRelease?.release()
+            } catch (e: Exception) {
+                Log.e(TAG, "ASR backend release failed", e)
+            } finally {
+                mainHandler.post { setState(RecognitionState.IDLE) }
+            }
+        }, "AsrRelease").start()
     }
 
     private fun setState(state: RecognitionState) {
@@ -259,6 +295,17 @@ class SpeechRecognitionManager(private val context: Context) {
 
         @Volatile
         private var audioRecord: AudioRecord? = null
+
+        fun requestStop() {
+            stopRequested = true
+            // AudioRecord.read() may be blocked. Stopping it from the owner thread
+            // helps unblock read so the worker can reach its finally block.
+            try {
+                audioRecord?.stop()
+            } catch (_: Exception) {
+                // The recorder may not have started yet or may already be stopped.
+            }
+        }
 
         private var resResultCallback: ((String) -> Unit)? = null
         private var resPartialCallback: ((String) -> Unit)? = null

@@ -70,8 +70,50 @@ abstract class DataBaseKT : RoomDatabase() {
 
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("DROP TABLE IF EXISTS user_word")
-                db.execSQL("CREATE TABLE IF NOT EXISTS user_word (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, word TEXT NOT NULL, pinyin TEXT NOT NULL, pinyinHead TEXT NOT NULL DEFAULT '', t9 TEXT NOT NULL DEFAULT '', frequency INTEGER NOT NULL DEFAULT 100, time INTEGER NOT NULL DEFAULT 0, fileName TEXT NOT NULL DEFAULT '', isEnabled INTEGER NOT NULL DEFAULT 1, schema TEXT NOT NULL DEFAULT '全部方案')")
+                val tableExists = db.query(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_word' LIMIT 1"
+                ).use { it.moveToFirst() }
+
+                val createSql = "CREATE TABLE user_word_new (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "word TEXT NOT NULL, pinyin TEXT NOT NULL, " +
+                    "pinyinHead TEXT NOT NULL DEFAULT '', t9 TEXT NOT NULL DEFAULT '', " +
+                    "frequency INTEGER NOT NULL DEFAULT 100, time INTEGER NOT NULL DEFAULT 0, " +
+                    "fileName TEXT NOT NULL DEFAULT '', isEnabled INTEGER NOT NULL DEFAULT 1, " +
+                    "schema TEXT NOT NULL DEFAULT '全部方案')"
+                db.execSQL("DROP TABLE IF EXISTS user_word_new")
+                db.execSQL(createSql)
+
+                if (tableExists) {
+                    val columns = mutableSetOf<String>()
+                    db.query("PRAGMA table_info(user_word)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+                        }
+                    }
+
+                    fun source(column: String, fallback: String): String =
+                        if (column in columns) "`$column`" else fallback
+
+                    val targetColumns = listOf(
+                        "id", "word", "pinyin", "pinyinHead", "t9",
+                        "frequency", "time", "fileName", "isEnabled", "schema"
+                    )
+                    val sourceExpressions = listOf(
+                        source("id", "NULL"), source("word", "''"),
+                        source("pinyin", "''"), source("pinyinHead", "''"),
+                        source("t9", "''"), source("frequency", "100"),
+                        source("time", "0"), source("fileName", "''"),
+                        source("isEnabled", "1"), source("schema", "'全部方案'")
+                    )
+                    db.execSQL(
+                        "INSERT INTO user_word_new (${targetColumns.joinToString(",")}) " +
+                            "SELECT ${sourceExpressions.joinToString(",")} FROM user_word"
+                    )
+                    db.execSQL("DROP TABLE user_word")
+                }
+                db.execSQL("ALTER TABLE user_word_new RENAME TO user_word")
             }
         }
 
@@ -113,7 +155,6 @@ abstract class DataBaseKT : RoomDatabase() {
 
         val instance = Room.databaseBuilder(Launcher.instance.context, DataBaseKT::class.java, "ime_db")
             .allowMainThreadQueries()
-            .fallbackToDestructiveMigration()
             .addMigrations(MIGRATION_1_2)
             .addMigrations(MIGRATION_2_3)
             .addMigrations(MIGRATION_3_4)
@@ -123,7 +164,6 @@ abstract class DataBaseKT : RoomDatabase() {
             .addMigrations(MIGRATION_7_8)
             .addMigrations(MIGRATION_8_9)
             .addMigrations(MIGRATION_9_10)
-            .addMigrations(MIGRATION_8_9)
             .addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
