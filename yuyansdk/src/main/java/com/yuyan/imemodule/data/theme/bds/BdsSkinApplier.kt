@@ -39,6 +39,7 @@ object BdsSkinApplier {
     )
 
     fun apply(keyboard: SoftKeyboard, variant: BdsVariant, skbValue: Int) {
+        if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT) return
         val layout = variant.layoutFor(skbValue)
         // 必须保留“只有 FORE_STYLE、没有 BACK_STYLE”的键（en_26 的 Q/W/O/P），
         // 它们的底图来自覆盖两键的合成 BACK。
@@ -70,12 +71,7 @@ object BdsSkinApplier {
                 return@forEach
             }
             val spec = findSpec(key, specs, isT9)
-            // 分词键、逗号键在百度皮肤里常常没有独立键帽，直接借字母键底图，
-            // 避免它们还是系统灰键。
-            val forceBase = key.code == KeyEvent.KEYCODE_APOSTROPHE ||
-                key.code == KeyEvent.KEYCODE_COMMA ||
-                key.code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA
-            var styleId = if (forceBase) null else spec?.backStyle
+            var styleId = spec?.backStyle
             var cropLeft = 0f
             var cropWidth = 1f
             if (styleId == null && spec != null) {
@@ -107,13 +103,16 @@ object BdsSkinApplier {
                 key.bdsForeTopRight = key.code == KeyEvent.KEYCODE_ENTER &&
                     spec?.posType?.firstOrNull() == 39
                 key.bdsSmallText = ""
-                // 乱序17 一个键上有两个/三个字母（HP、SH、oXv…），百度键帽的
-                // FORE 图往往只烘焙了其中一个字母。此时宁可让本输入法自己
-                // 画完整字母，也不能只显示皮肤里的那一个。
-                val isLetterKey = key.code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z
-                if (isLetterKey) {
-                    // 字母键一律用本输入法文字：单字母皮肤图与拼字图的字号
-                    // 无法自然对齐，统一走原生文字才能保证 B 和 HP 完全一致。
+                val isT9Layout = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
+                val rawLabel = key.label.trim()
+                val letters = rawLabel.filter { it.isLetter() }
+                val isLetterKey = key.code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z || letters.isNotEmpty()
+
+                if (isLetterKey && !isT9Layout) {
+                    // 字母键统一使用本输入法原生文字绘制：
+                    // 1. 全键盘（26键）字母能够跟随 Shift 键毫秒级实时进行大小写动态切换；
+                    // 2. 乱序 17（Lx17）等多字母键能够保证所有 17 个按键字号、字体粗细与基线严格一致（包含 oXv 的精准大小写）；
+                    // 3. 上滑符号与助记符能够精准定位在按键顶部/底部，不被遮挡或位置错位。
                     key.bdsForeStyles = emptyList()
                     key.bdsLetterFores = emptyList()
                     key.bdsSuppressText = false
@@ -200,25 +199,36 @@ object BdsSkinApplier {
         }?.id
     }
 
-    /** 从任意布局里找某个字母对应的 FORE 图样式。 */
+    /** 从任意布局里找某个字母对应的 FORE 图样式，严格区分大小写（如 'o'/'X'/'v'） */
     private fun findLetterForeStyle(
         variant: BdsVariant,
         ch: Char,
         preferred: List<BdsKeySpec>,
     ): Int? {
-        val target = ch.lowercaseChar()
-        val candidates = preferred.asSequence() + variant.layouts.values.asSequence()
-            .flatMap { it.keys.asSequence() }
-        return candidates
-            .firstOrNull { spec ->
-                val center = spec.center?.trim().orEmpty()
-                center.length == 1 && center[0].lowercaseChar() == target
-            }
-            ?.foreStyles
-            ?.firstOrNull { id ->
-                val ref = variant.style(id)?.nmImg ?: return@firstOrNull false
-                !ref.name.equals("blank", ignoreCase = true) && variant.imagePath(ref.name) != null
-            }
+        val candidates = (preferred.asSequence() + variant.layouts.values.asSequence()
+            .flatMap { it.keys.asSequence() }).toList()
+
+        // 1. 优先精确定位大小写完全一致的 Spec（如 'X' 匹配大写 'X'，'o' 匹配小写 'o'）
+        val exactSpec = candidates.firstOrNull { spec ->
+            val center = spec.center?.trim()?.ifEmpty { spec.show?.trim() }.orEmpty()
+            center.length == 1 && center[0] == ch
+        }
+        val exactFore = exactSpec?.foreStyles?.firstOrNull { id ->
+            val ref = variant.style(id)?.nmImg ?: return@firstOrNull false
+            !ref.name.equals("blank", ignoreCase = true) && variant.imagePath(ref.name) != null
+        }
+        if (exactFore != null) return exactFore
+
+        // 2. 兜底策略：若皮肤中没有对应大小写的单独烘焙图，再忽略大小写匹配
+        val targetLower = ch.lowercaseChar()
+        val ignoreCaseSpec = candidates.firstOrNull { spec ->
+            val center = spec.center?.trim()?.ifEmpty { spec.show?.trim() }.orEmpty()
+            center.length == 1 && center[0].lowercaseChar() == targetLower
+        }
+        return ignoreCaseSpec?.foreStyles?.firstOrNull { id ->
+            val ref = variant.style(id)?.nmImg ?: return@firstOrNull false
+            !ref.name.equals("blank", ignoreCase = true) && variant.imagePath(ref.name) != null
+        }
     }
 
     private fun findSpec(key: SoftKey, specs: List<BdsKeySpec>, isT9: Boolean): BdsKeySpec? {

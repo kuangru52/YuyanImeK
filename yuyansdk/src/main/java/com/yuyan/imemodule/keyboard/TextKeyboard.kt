@@ -285,7 +285,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             mKeyboardChanged = false
         }
         if (mSoftKeyboard == null) return
-        val skinVariant = bdsVariant
+        val isTextEdit = mSoftKeyboard?.skbLayoutMode == InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT
+        val skinVariant = if (isTextEdit) null else bdsVariant
         // 百度皮肤只提供面板和键帽图，键位/尺寸仍然用本输入法自己的布局。
         if (skinVariant != null) {
             mCanvas!!.drawColor(0x00000000, PorterDuff.Mode.CLEAR)

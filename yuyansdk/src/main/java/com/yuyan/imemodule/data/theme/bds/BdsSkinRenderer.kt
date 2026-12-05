@@ -10,6 +10,7 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.Drawable
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.KeyEvent
 import android.util.LruCache
 import com.yuyan.imemodule.data.theme.Theme
@@ -163,8 +164,8 @@ object BdsSkinRenderer {
     }
 
     /**
-     * 多字母键（HP/SH/oXv）：没有现成合成图，就用同一套百度单字母 FORE 图
-     * 一个个拼起来，保证和单字母键是同一种字。
+     * 多字母键（HP/SH/oXv）与带符号字母键（Q~）：
+     * 使用百度单字母 FORE 烘焙图按顺序拼装展示，如果包含 ~ 等非字母符号则紧随其后绘制。
      */
     private fun drawCompositeLetters(
         canvas: Canvas,
@@ -184,22 +185,47 @@ object BdsSkinRenderer {
         }
         if (glyphs.isEmpty()) return
 
-        var h = cap.height() * 0.72f
-        var gap = cap.width() * 0.015f
+        // 检查 key.label 中是否有字母之外的附加符号（如 Q~ 中的 ~）
+        val rawLabel = key.label.trim()
+        val extraSymbol = rawLabel.filter { !it.isLetter() && !it.isWhitespace() }
+
+        var h = cap.height() * (if (glyphs.size == 1 && extraSymbol.isEmpty()) 0.55f else 0.52f)
+        var gap = cap.width() * 0.02f
+
+        // 计算烘焙字母的总宽度
         var visibleW = 0f
         glyphs.forEach { visibleW += h * it.third.width() / it.third.height().toFloat() }
         visibleW += gap * (glyphs.size - 1)
+
+        // 如果有附加符号，计算其绘制宽度
+        var symbolWidth = 0f
+        val symbolPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = h * 0.7f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        if (extraSymbol.isNotEmpty()) {
+            symbolWidth = symbolPaint.measureText(extraSymbol) + gap
+        }
+
+        val totalW = visibleW + symbolWidth
         val maxW = cap.width() * 0.90f
-        if (visibleW > maxW) {
-            val k = maxW / visibleW
+        if (totalW > maxW) {
+            val k = maxW / totalW
             h *= k
             gap *= k
+            if (extraSymbol.isNotEmpty()) {
+                symbolPaint.textSize = h * 0.7f
+                symbolWidth = symbolPaint.measureText(extraSymbol) + gap
+            }
             visibleW = 0f
             glyphs.forEach { visibleW += h * it.third.width() / it.third.height().toFloat() }
             visibleW += gap * (glyphs.size - 1)
         }
-        var left = cap.centerX() - visibleW / 2f
+
+        var left = cap.centerX() - (visibleW + symbolWidth) / 2f
         val top = cap.centerY() - h / 2f
+
+        // 1. 绘制烘焙字母
         glyphs.forEach { (_, bmp, box) ->
             val gw = h * box.width() / box.height().toFloat()
             canvas.drawBitmap(bmp, box, Rect(
@@ -207,6 +233,17 @@ object BdsSkinRenderer {
                 (left + gw).toInt(), (top + h).toInt()
             ), paint)
             left += gw + gap
+        }
+
+        // 2. 绘制附加符号（如 ~）
+        if (extraSymbol.isNotEmpty()) {
+            symbolPaint.colorFilter = null
+            symbolPaint.alpha = 255
+            symbolPaint.color = paint.color.takeIf { it != 0 } ?: 0xFF000000.toInt()
+            symbolPaint.textAlign = Paint.Align.LEFT
+            val fontMetrics = symbolPaint.fontMetrics
+            val symbolY = cap.centerY() - (fontMetrics.ascent + fontMetrics.descent) / 2f
+            canvas.drawText(extraSymbol, left, symbolY, symbolPaint)
         }
     }
 

@@ -493,9 +493,11 @@ class KeyboardLoaderUtil private constructor() {
         var softKeyboard = mSoftKeyboardMap[skbValue]
         if (softKeyboard == null) {
             softKeyboard = loadBaseSkb(skbValue)
-            BdsSkinRepository.activeSkin()
-                ?.variant(EnvironmentSingleton.instance.isLandscape)
-                ?.let { BdsSkinApplier.apply(softKeyboard, it, skbValue) }
+            if (skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT) {
+                BdsSkinRepository.activeSkin()
+                    ?.variant(EnvironmentSingleton.instance.isLandscape)
+                    ?.let { BdsSkinApplier.apply(softKeyboard, it, skbValue) }
+            }
             mSoftKeyboardMap[skbValue] = softKeyboard
         }
         softKeyboard.skbLayoutMode = skbValue
