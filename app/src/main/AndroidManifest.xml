@@ -24,6 +24,7 @@
         </service>
         <service
             android:name="com.yuyan.imemodule.service.AsrInferenceService"
+            android:process=":asr"
             android:exported="false" />
     </application>
 

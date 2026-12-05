@@ -10,7 +10,9 @@ set(KNF_ROOT "${ASR_SRC_DIR}/third_party/knf")
 set(KNF_LOCAL_DIR "${KNF_ROOT}/kaldi-native-fbank-1.22.3")
 set(FETCHCONTENT_SOURCE_DIR_KISSFFT "${KNF_ROOT}/kissfft")
 
-# 引入 kaldi-native-fbank
+# 明确禁用测试与外部绑定，加快编译速度
+set(KNF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(KNF_BUILD_PYTHON OFF CACHE BOOL "" FORCE)
 option(KNF_BUILD_TESTS "" OFF)
 add_subdirectory(${KNF_LOCAL_DIR} knf_build)
 

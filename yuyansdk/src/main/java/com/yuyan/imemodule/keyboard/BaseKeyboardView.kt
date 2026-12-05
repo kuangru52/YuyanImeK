@@ -97,9 +97,19 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         }
     }
 
-    fun invalidateKey() {
+    fun invalidateKey(key: SoftKey? = null) {
         mDrawPending = true
-        invalidate()
+        if (key != null) {
+            val padding = 4
+            val left = (key.mLeft - padding).coerceAtLeast(0)
+            val top = (key.mTop - padding).coerceAtLeast(0)
+            val right = (key.mRight + padding).coerceAtMost(width)
+            val bottom = (key.mBottom + padding).coerceAtMost(height)
+            @Suppress("DEPRECATION")
+            invalidate(left, top, right, bottom)
+        } else {
+            invalidate()
+        }
     }
 
     open fun onBufferDraw() {}
@@ -423,14 +433,19 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
      * 显示短按气泡
      */
     private fun showPreview(key: SoftKey?) {
+        val prevKey = mCurrentKey
         mCurrentKey?.onReleased()
+        if (prevKey != null) {
+            invalidateKey(prevKey)
+        }
         if (key != null) {
             key.onPressed()
             showBalloonText(key)
+            invalidateKey(key)
         } else {
             popupComponent.dismissPopup()
+            invalidateKey()
         }
-        invalidateKey()
     }
 
     /**
@@ -442,9 +457,12 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
             mLongPressKey = false
         }
         mSoftKeyboard?.releaseAllKeys()
-        if (mCurrentKey != null) {
-            mCurrentKey!!.onReleased()
+        val prevKey = mCurrentKey
+        if (prevKey != null) {
+            prevKey.onReleased()
             if(mService == null) return
+            invalidateKey(prevKey)
+        } else {
             invalidateKey()
         }
         popupComponent.dismissPopup()
