@@ -10,6 +10,8 @@ object InputDispatcher {
     @Synchronized
     fun initImeSchema(schema: String, force: Boolean = false) {
         if (schema.isNotEmpty() && (force || getCurrentRimeSchema() != schema)) {
+            // 按需挂载方案码表（如笔画 scheme 仅在切换时解压 43MB 码表）
+            com.yuyan.imemodule.application.Launcher.instance.ensureSchemeCopied(schema)
             RimeEngine.selectSchema(schema)
             nativeUpdateImeOption()
         }

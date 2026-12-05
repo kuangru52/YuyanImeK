@@ -198,7 +198,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         android.util.Log.w("ImeLifecycle", "onStartInputView restarting=$restarting")
         val start = SystemClock.elapsedRealtime()
         try {
-            com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
+            com.yuyan.imemodule.manager.AutoUserWordManager.flushSyncImmediately()
             onSystemDarkModeChange(resources.configuration.isDarkMode())
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -224,7 +224,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
     override fun onFinishInputView(finishingInput: Boolean) {
         android.util.Log.w("ImeLifecycle", "onFinishInputView finishingInput=$finishingInput")
         try {
-            com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
+            com.yuyan.imemodule.manager.AutoUserWordManager.flushSyncImmediately()
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
             stopSpaceVoiceRecognition(abandon = true)

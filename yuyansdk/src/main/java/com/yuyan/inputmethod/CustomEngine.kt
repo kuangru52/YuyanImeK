@@ -124,22 +124,32 @@ object CustomEngine {
                 }.getOrDefault(emptyList())
             }
 
-            // 结合输入音节数与词长动态衰减加权，解决“输入1个音节却在顶部匹配超长长词”的问题
+            // 结合输入音节数与词长动态衰减加权，解决“输入1个音节却在顶部匹配超长长词（如'刷机包'抢占'是'）”的问题
             val userWords = rawUserWords
-                .sortedByDescending { uw ->
-                    val wordLength = uw.word.length.coerceAtLeast(1)
-                    val ratio = inputSyllables.toDouble() / wordLength
-                    // 当输入音节数小于词长时进行二次方衰减惩罚；音节数 >= 词长时 100% 满分保留
-                    val penalty = if (wordLength > inputSyllables) ratio * ratio else 1.0
-                    uw.frequency * penalty
-                }
+                .sortedWith(Comparator { a, b ->
+                    val lenA = a.word.length
+                    val lenB = b.word.length
+                    val isExactA = (lenA == inputSyllables)
+                    val isExactB = (lenB == inputSyllables)
+                    if (isExactA != isExactB) {
+                        return@Comparator if (isExactA) -1 else 1
+                    }
+                    val penaltyA = if (lenA > inputSyllables) (inputSyllables.toDouble() / lenA).let { it * it * 0.1 } else 1.0
+                    val penaltyB = if (lenB > inputSyllables) (inputSyllables.toDouble() / lenB).let { it * it * 0.1 } else 1.0
+                    (b.frequency * penaltyB).compareTo(a.frequency * penaltyA)
+                })
                 .let { list ->
-                    val maxShortLen = maxOf(3, inputSyllables + 1)
-                    val exactOrShort = list.filter { it.word.length <= maxShortLen }
-                    // 对超过 maxShortLen 的超长前缀补全词限制展示数量（1个音节最多允许2个长词）
-                    val maxLongAllowed = if (inputSyllables == 1) 2 else 4
-                    val longPrefix = list.filter { it.word.length > maxShortLen }.take(maxLongAllowed)
-                    exactOrShort + longPrefix
+                    if (inputSyllables == 1) {
+                        val exactWords = list.filter { it.word.length == 1 }
+                        val longWords = list.filter { it.word.length > 1 }.take(2)
+                        exactWords + longWords
+                    } else {
+                        val maxShortLen = maxOf(3, inputSyllables + 1)
+                        val exactOrShort = list.filter { it.word.length <= maxShortLen }
+                        val maxLongAllowed = 4
+                        val longPrefix = list.filter { it.word.length > maxShortLen }.take(maxLongAllowed)
+                        exactOrShort + longPrefix
+                    }
                 }
                 .map { it.word }
 

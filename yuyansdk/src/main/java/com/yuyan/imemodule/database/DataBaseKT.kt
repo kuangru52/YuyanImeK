@@ -152,6 +152,7 @@ abstract class DataBaseKT : RoomDatabase() {
 
         val instance = Room.databaseBuilder(Launcher.instance.context, DataBaseKT::class.java, "ime_db")
             .allowMainThreadQueries()
+            .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
             .addMigrations(MIGRATION_1_2)
             .addMigrations(MIGRATION_2_3)
             .addMigrations(MIGRATION_3_4)

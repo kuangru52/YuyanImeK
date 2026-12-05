@@ -231,8 +231,15 @@ object RimeEngine {
                     !compositionText.equals(candidates.firstOrNull()?.text, ignoreCase = true) ){
                     phrase.add(0, compositionText)
                 }
-                customPhraseSize = phrase.size
-                phrase.map { content -> CandidateListItem("📋", content) }.toMutableList().plus(candidates)
+                val firstRime = candidates.firstOrNull()
+                val customItems = phrase.map { content -> CandidateListItem("📋", content) }.toMutableList()
+                if (firstRime != null && firstRime.text.length == 1 && customItems.isNotEmpty() && customItems[0].text.length > 1) {
+                    customPhraseSize = customItems.size
+                    mutableListOf(firstRime).plus(customItems).plus(candidates.drop(1))
+                } else {
+                    customPhraseSize = phrase.size
+                    customItems.plus(candidates)
+                }
             }
             else -> candidates
         }

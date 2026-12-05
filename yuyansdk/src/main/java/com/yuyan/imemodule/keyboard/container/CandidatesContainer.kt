@@ -219,7 +219,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
                 }
                 mRVSymbolsView.setAdapter(mCandidatesAdapter)
             } else {
-                mCandidatesAdapter.notifyDataSetChanged()
+                mCandidatesAdapter.submitCandidates()
             }
 //            if(DecodingInfo.candidateSize > DecodingInfo.activeCandidate) mRVSymbolsView.scrollToPosition(DecodingInfo.activeCandidate)
             val isStroke = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE

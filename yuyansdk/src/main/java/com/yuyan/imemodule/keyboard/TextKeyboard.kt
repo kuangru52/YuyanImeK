@@ -276,6 +276,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     override fun onBufferDraw() {
         if (mBuffer == null || mKeyboardChanged) {
             if (mBuffer == null || mBuffer!!.width != width || mBuffer!!.height != height) {
+                if (mBuffer != null && !mBuffer!!.isRecycled) {
+                    mBuffer!!.recycle()
+                }
                 val width = max(1.0, width.toDouble()).toInt()
                 val height = max(1.0, height.toDouble()).toInt()
                 mBuffer = createBitmap(width, height)
@@ -1095,7 +1098,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         super.onDetachedFromWindow()
         AppPrefs.getInstance().keyboardSetting.keyboardSymbol.unregisterOnChangeListener(symbolChangeListener)
         prefs.keyboardFontWeight.unregisterOnChangeListener(fontWeightChangeListener)
-        prefs.keyBorder.registerOnChangeListener(keyBorderChangeListener)
+        prefs.keyBorder.unregisterOnChangeListener(keyBorderChangeListener)
         prefs.keyShadow.unregisterOnChangeListener(keyShadowChangeListener)
         AppPrefs.getInstance().keyboardBlur.keyAlpha.unregisterOnChangeListener(keyAlphaChangeListener)
         closing()
@@ -1103,6 +1106,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
     override fun closing() {
         super.closing()
+        if (mBuffer != null && !mBuffer!!.isRecycled) {
+            mBuffer!!.recycle()
+        }
         mBuffer = null
         mCanvas = null
     }

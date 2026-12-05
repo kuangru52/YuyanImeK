@@ -4,13 +4,22 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.view.HapticFeedbackConstants
 import android.view.View
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.utils.audioManager
+import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.utils.vibrator
 
+/**
+ * 键盘音效与震动反馈管理（第五轮优化版）：
+ * 1. 现代线性马达 Rich Haptics 预设 (Android 10+) 与后台异步分发，消除主线程 Binder 阻塞。
+ * 2. SoundPool 音频生命周期管理：引入 45 秒空闲休眠与自动释放机制，防止键盘常驻在后台时长时间占用 AudioTrack 与系统音频通道。
+ * 3. 动态按需加载，按键被再次敲击时无感自恢复。
+ */
 object InputFeedbacks {
 
     private val soundOnKeyPress by AppPrefs.getInstance().internal.soundOnKeyPress
@@ -79,21 +88,45 @@ object InputFeedbacks {
     private val hasAmplitudeControl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
     private val audioManager = Launcher.instance.context.audioManager
 
-    private val soundPool: SoundPool by lazy {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        SoundPool.Builder()
-            .setMaxStreams(6)
-            .setAudioAttributes(audioAttributes)
-            .build()
+    // --- SoundPool 动态生命周期与休眠释放管理 ---
+    private var soundPoolInstance: SoundPool? = null
+    private val soundMap = mutableMapOf<String, Int>()
+    private val soundPoolLock = Any()
+
+    private const val SOUND_IDLE_RELEASE_MS = 45_000L
+    private val idleHandler = Handler(Looper.getMainLooper())
+    private val soundReleaseRunnable = Runnable { releaseSoundPool() }
+
+    private fun obtainSoundPool(): SoundPool {
+        synchronized(soundPoolLock) {
+            idleHandler.removeCallbacks(soundReleaseRunnable)
+            idleHandler.postDelayed(soundReleaseRunnable, SOUND_IDLE_RELEASE_MS)
+
+            if (soundPoolInstance == null) {
+                val audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                soundPoolInstance = SoundPool.Builder()
+                    .setMaxStreams(6)
+                    .setAudioAttributes(audioAttributes)
+                    .build()
+                soundMap.clear()
+            }
+            return soundPoolInstance!!
+        }
     }
 
-    private val soundMap = mutableMapOf<String, Int>()
+    fun releaseSoundPool() {
+        synchronized(soundPoolLock) {
+            idleHandler.removeCallbacks(soundReleaseRunnable)
+            soundPoolInstance?.release()
+            soundPoolInstance = null
+            soundMap.clear()
+        }
+    }
 
     init {
-        // 监控并广播偏好项变更，当用户切换音效方案或打字时间段时自动刷新缓存
         soundEffectStandardPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectSpaceBarPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectDeletePref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
@@ -102,22 +135,23 @@ object InputFeedbacks {
         soundEndTimePref.registerOnChangeListener { _, _ -> invalidateTimeRangeCache() }
     }
 
-    private fun loadSoundFromAssets(fileName: String): Int {
-        return soundMap.getOrPut(fileName) {
-            try {
-                Launcher.instance.context.assets.openFd("sound/$fileName").use { afd ->
-                    soundPool.load(afd, 1)
+    private fun loadSoundFromAssets(fileName: String, pool: SoundPool): Int {
+        synchronized(soundPoolLock) {
+            return soundMap.getOrPut(fileName) {
+                try {
+                    Launcher.instance.context.assets.openFd("sound/$fileName").use { afd ->
+                        pool.load(afd, 1)
+                    }
+                } catch (e: Exception) {
+                    0
                 }
-            } catch (e: Exception) {
-                0
             }
         }
     }
 
-    /**
-     * 预加载当前选中的音频文件，解决 SoundPool 首次异步加载导致的首击无声音延迟问题
-     */
     fun preloadCurrentSounds() {
+        if (soundOnKeyPress < 10) return
+        val pool = obtainSoundPool()
         val choices = listOf(
             soundEffectStandardPref.getValue(),
             soundEffectSpaceBarPref.getValue(),
@@ -127,7 +161,7 @@ object InputFeedbacks {
         for (choice in choices) {
             val customFile = mapChoiceToFileName(choice)
             if (customFile != null) {
-                loadSoundFromAssets(customFile)
+                loadSoundFromAssets(customFile, pool)
             }
         }
     }
@@ -155,8 +189,9 @@ object InputFeedbacks {
     }
 
     fun hapticFeedback(view: View, isRelease: Boolean = false) {
-        val duration = when (vibrationAmplitude) {
-            0 -> {
+        val amp = vibrationAmplitude
+        if (amp <= 1) {
+            if (amp == 0) {
                 @Suppress("DEPRECATION")
                 val flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
                 val hfc = if (isRelease && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -167,20 +202,33 @@ object InputFeedbacks {
                     HapticFeedbackConstants.LONG_PRESS
                 }
                 view.performHapticFeedback(hfc, flags)
-                0L
             }
-            1 -> 0L
-            2 -> if (isRelease) 8L else 18L
-            3 -> if (isRelease) 18L else 35L
-            else -> if (isRelease) 30L else 55L
+            return
         }
-        if (duration != 0L) {
-            if (hasAmplitudeControl) {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, if (isRelease) 100 else -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(duration)
-            }
+
+        ThreadPoolUtils.executeSingleton {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val effectId = if (isRelease) {
+                        VibrationEffect.EFFECT_TICK
+                    } else {
+                        VibrationEffect.EFFECT_CLICK
+                    }
+                    vibrator.vibrate(VibrationEffect.createPredefined(effectId))
+                } else {
+                    val duration = when (amp) {
+                        2 -> if (isRelease) 6L else 14L
+                        3 -> if (isRelease) 12L else 25L
+                        else -> if (isRelease) 20L else 40L
+                    }
+                    if (hasAmplitudeControl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, if (isRelease) 90 else -1))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(duration)
+                    }
+                }
+            } catch (_: Throwable) {}
         }
     }
 
@@ -199,7 +247,6 @@ object InputFeedbacks {
 
         val keyPressVolPercentage = AppPrefs.getInstance().internal.keyPressVolume.getValue().coerceIn(1, 100)
         val volMultiplier = keyPressVolPercentage / 100.0f
-
         val playVol = (if (baseVolume < 0f) 0.8f else baseVolume) * volMultiplier
 
         val choice = when (effect) {
@@ -212,9 +259,10 @@ object InputFeedbacks {
         val customFile = mapChoiceToFileName(choice)
 
         if (customFile != null) {
-            val soundId = loadSoundFromAssets(customFile)
+            val pool = obtainSoundPool()
+            val soundId = loadSoundFromAssets(customFile, pool)
             if (soundId != 0) {
-                soundPool.play(soundId, playVol, playVol, 1, 0, 1.0f)
+                pool.play(soundId, playVol, playVol, 1, 0, 1.0f)
                 return
             }
         }
@@ -227,5 +275,4 @@ object InputFeedbacks {
         }
         audioManager.playSoundEffect(fx, playVol)
     }
-
 }

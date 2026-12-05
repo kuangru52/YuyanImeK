@@ -1,27 +1,37 @@
 package com.yuyan.imemodule.manager
 
+import android.os.Handler
+import android.os.Looper
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.UserWord
 import com.yuyan.imemodule.libs.pinyin4j.PinyinHelper
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 
 /**
- * 自动造词智能拦截与确认管理器：
+ * 自动造词智能拦截与确认管理器（I/O 批量防抖优化版）：
  * 规则：
  * 1. 当用户打字提交了一个新词时，暂存为【待保存自造词】(pendingWord)。
  * 2. 如果提交后用户【马上按退格键 (Backspace / KEYCODE_DEL)】删掉，说明是误打/误选，直接撤销拦截，【不作为自造词保存】！
- * 3. 如果提交后用户【继续打字、打空格、换行或输入标点】，说明接受该词，【确认保存为自造词】入库并同步！
+ * 3. 如果提交后用户【继续打字、打空格、换行或输入标点】，说明接受该词，【确认保存为自造词】入库并排队落盘！
+ * 4. 优化：引入磁盘 I/O 防抖队列（3 秒延迟合并写入），防止打字选词时频繁重写全量 custom_phrase.txt 文件造成磁盘 I/O 停顿。
  */
 object AutoUserWordManager {
 
     private var pendingWord: String? = null
     private var pendingPinyin: String? = null
 
+    private const val DEBOUNCE_DELAY_MS = 3000L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val syncRunnable = Runnable {
+        ThreadPoolUtils.executeSingleton {
+            UserWordManager.syncCustomPhraseFile()
+        }
+    }
+
     /**
      * 当提交了候选词时调用：暂存为待确认自造词
      */
     fun onWordCommitted(word: String, pinyin: String) {
-        // 如果上次有未处理的待确认词，先确认保存上一个词
         confirmPendingUserWord()
 
         val cleanWord = word.trim()
@@ -39,14 +49,14 @@ object AutoUserWordManager {
         if (pendingWord != null) {
             pendingWord = null
             pendingPinyin = null
-            return true // 已拦截并撤销自造词
+            return true
         }
         return false
     }
 
     /**
      * 当用户继续打下一个字、空格、换行、标点或切换焦点时调用：
-     * 确认用户接受该词，真正写入自造词数据库并同步 Rime custom_phrase 文件！
+     * 确认用户接受该词，写入自造词数据库，并以防抖方式合并同步 Rime custom_phrase 文件！
      */
     fun confirmPendingUserWord() {
         val word = pendingWord ?: return
@@ -63,11 +73,25 @@ object AutoUserWordManager {
                     val t9 = UserWordManager.wordToT9Key(cleanPy)
 
                     dao.insert(UserWord(word = word, pinyin = cleanPy, pinyinHead = head, t9 = t9, frequency = 100))
-                    UserWordManager.syncCustomPhraseFile()
+
+                    // 防抖调度：打字停顿 3 秒后合并刷盘，避免每个字都重写大文本
+                    mainHandler.removeCallbacks(syncRunnable)
+                    mainHandler.postDelayed(syncRunnable, DEBOUNCE_DELAY_MS)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+        }
+    }
+
+    /**
+     * 输入法收起、切换应用或退出时调用：立刻落盘
+     */
+    fun flushSyncImmediately() {
+        confirmPendingUserWord()
+        mainHandler.removeCallbacks(syncRunnable)
+        ThreadPoolUtils.executeSingleton {
+            UserWordManager.syncCustomPhraseFile()
         }
     }
 

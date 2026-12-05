@@ -1,12 +1,30 @@
 package com.yuyan.imemodule.utils
 
 import android.content.Context
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
+/**
+ * 资产文件解压复制工具类（按需分包与大缓冲优化版）：
+ * 1. 采用 64KB 大缓冲，加速解压；
+ * 2. 支持 excludeFilter 过滤机制，实现冷热码表按需解压，避免冷启动解压冷门大文件。
+ */
 object AssetUtils {
+
+    private const val BUFFER_SIZE = 64 * 1024 // 64 KB 缓冲
+
     @JvmStatic
-    fun copyFileOrDir(context: Context, parent: String, path: String, destParent: String, overwrite: Boolean) {
+    @JvmOverloads
+    fun copyFileOrDir(
+        context: Context,
+        parent: String,
+        path: String,
+        destParent: String,
+        overwrite: Boolean,
+        excludeFilter: ((fileName: String) -> Boolean)? = null
+    ) {
         val assetManager = context.assets
         try {
             val assetPath = if (path.isEmpty()) parent else "$parent/$path"
@@ -14,6 +32,7 @@ object AssetUtils {
             val assets = assetManager.list(normalizedAssetPath)
             if (assets.isNullOrEmpty()) {
                 // Files
+                if (excludeFilter?.invoke(path) == true) return
                 copyFile(context, parent, path, destParent, overwrite)
             } else {
                 // Dirs
@@ -23,7 +42,8 @@ object AssetUtils {
                 }
                 for (asset in assets) {
                     val subPath = if (path.isEmpty()) asset else "$path/$asset"
-                    copyFileOrDir(context, parent, subPath, destParent, overwrite)
+                    if (excludeFilter?.invoke(subPath) == true) continue
+                    copyFileOrDir(context, parent, subPath, destParent, overwrite, excludeFilter)
                 }
             }
         } catch (e: Exception) {
@@ -39,9 +59,12 @@ object AssetUtils {
             val newFile = File(destParent, filename)
             if (newFile.exists() && !overwrite) return
             newFile.parentFile?.mkdirs()
-            assetManager.open(normalizedAssetPath).use { input ->
-                FileOutputStream(newFile).use { out ->
-                    input.copyTo(out)
+
+            assetManager.open(normalizedAssetPath).use { rawIn ->
+                BufferedInputStream(rawIn, BUFFER_SIZE).use { input ->
+                    BufferedOutputStream(FileOutputStream(newFile), BUFFER_SIZE).use { out ->
+                        input.copyTo(out, bufferSize = BUFFER_SIZE)
+                    }
                 }
             }
         } catch (e: Exception) {

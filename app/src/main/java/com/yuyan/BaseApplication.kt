@@ -13,8 +13,7 @@ class BaseApplication : Application(){
         super.onCreate()
         CrashHandler.instance.init(this)
         Launcher.instance.initData(baseContext)
-        try {
-            System.loadLibrary("onnxruntime")
-        } catch (_: Throwable) {}
+        // 优化：移除在主输入法进程无条件加载 28MB libonnxruntime.so 的行为。
+        // ASR 引擎已在独立的 :asr 进程由 AsrInferenceService 按需加载，彻底节省主进程启动耗时与显存。
     }
 }

@@ -68,21 +68,22 @@ object DictImporter {
     ): Result<ImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             val fileName = runCatching { context.contentResolver.queryFileName(uri) }.getOrNull().orEmpty().ifBlank { "imported_dict.txt" }
-            val inputStream = context.contentResolver.openInputStream(uri)
-                ?: throw IllegalArgumentException("无法打开输入文件")
+            val dictsDir = getImportedDictsDir(context)
+            val destFile = File(dictsDir, fileName)
 
-            val bytes = inputStream.use { it.readBytes() }
+            // 1. 流式保存离线原始词库副本，避免大文件在堆内存中二次拷贝
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                java.io.FileOutputStream(destFile).use { output ->
+                    input.copyTo(output, bufferSize = 65536)
+                }
+            } ?: throw IllegalArgumentException("无法打开输入文件")
+
+            val bytes = destFile.readBytes()
             if (bytes.size < 4) {
                 return@runCatching ImportResult(0, 0, 0)
             }
 
-            // 保存离线原始词库副本，供卡片高精读取 Header 字段与准确展示字节容量
-            runCatching {
-                val dictsDir = getImportedDictsDir(context)
-                File(dictsDir, fileName).writeBytes(bytes)
-            }
-
-            // 智能特征识别解析器
+            // 2. 智能特征识别解析器
             val words: List<UserWord> = parseDictBytes(fileName, bytes)
 
             val totalInFile = words.size
@@ -90,23 +91,17 @@ object DictImporter {
                 return@runCatching ImportResult(0, 0, 0)
             }
 
-            // 给每个导入词条附带词库文件名标识
             for (uw in words) {
                 uw.fileName = fileName
             }
 
             val dao = DataBaseKT.instance.userWordDao()
-            val batchSize = 500
+            val batchSize = 1000
             var importedCount = 0
 
-            // 如果以前导入过同名词库文件，先清空同名旧数据，防止残余旧数据影响
-            if (fileName.isNotBlank()) {
-                dao.deleteByFileName(fileName)
-            }
-
-            // 本次导入词条去重
+            // 3. 内存去重
             val seenInBatch = HashSet<String>()
-            val uniqueNewWords = mutableListOf<UserWord>()
+            val uniqueNewWords = ArrayList<UserWord>(totalInFile)
             for (uw in words) {
                 if (uw.word.isNotBlank() && ScelParser.isAcceptableWord(uw.word) && seenInBatch.add(uw.word)) {
                     uniqueNewWords.add(uw)
@@ -116,12 +111,17 @@ object DictImporter {
             val newCount = uniqueNewWords.size
 
             if (newCount > 0) {
-                // 分批次插入数据库
-                uniqueNewWords.chunked(batchSize).forEach { chunk ->
-                    dao.insertAll(chunk)
-                    importedCount += chunk.size
-                    onProgress(importedCount, newCount)
+                // 4. 核心优化：使用单数据库事务包裹清空与分批插入，消除重复磁盘 I/O 同步
+                DataBaseKT.instance.runInTransaction {
+                    if (fileName.isNotBlank()) {
+                        dao.deleteByFileName(fileName)
+                    }
+                    uniqueNewWords.chunked(batchSize).forEach { chunk ->
+                        dao.insertAll(chunk)
+                    }
                 }
+                importedCount = newCount
+                onProgress(importedCount, newCount)
 
                 // 同步 Rime custom_phrase 文件并刷新缓存
                 UserWordManager.syncCustomPhraseFile()
