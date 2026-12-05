@@ -45,6 +45,9 @@ object InputDispatcher {
 
     // 删除操作
     fun deleteAction() {
+        if (DictDecoder.popStrokeFilter()) {
+            return
+        }
         DictDecoder.deleteAction()
         RimeEngine.onDeleteKey()
     }

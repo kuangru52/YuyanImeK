@@ -160,7 +160,7 @@ class QwertyContainer(context: Context?, inputView: InputView, skbValue: Int = 0
                     DevicesUtils.tryPlayKeyDown()
                     DevicesUtils.tryVibrate(this)
                     val strokeCode = CharFirstStrokeMap.STROKE_CODES[position]
-                    DictDecoder.setStrokeFilter(strokeCode)
+                    DictDecoder.appendStrokeFilter(strokeCode)
                     updateSymbolListView()
                 }
             } else {

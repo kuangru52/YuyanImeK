@@ -29,7 +29,14 @@ object DictDecoder {
         get() = candidates.size
 
     val composingStrForDisplay: String
-        get() = RimeEngine.showComposition
+        get() {
+            val comp = RimeEngine.showComposition
+            if (activeStrokeFilterSequence.isEmpty()) return comp
+            val strokeDisplay = activeStrokeFilterSequence.joinToString("") {
+                CharFirstStrokeMap.getLabelByCode(it)
+            }
+            return if (comp.isBlank()) strokeDisplay else "$comp $strokeDisplay"
+        }
 
     val composingStrForCommit: String
         get() = RimeEngine.preCommitText
@@ -68,7 +75,10 @@ object DictDecoder {
         }
     }
 
-    var activeStrokeFilter: Int = 0  // 当前汉字首笔筛选 (0:全, 1:一, 2:丨, 3:丿, 4:丶, 5:乛)
+    // 连续笔画筛选序列 (手心输入法模式)
+    val activeStrokeFilterSequence = ArrayList<Int>()
+    val activeStrokeFilter: Int
+        get() = activeStrokeFilterSequence.lastOrNull() ?: 0
 
     /**
      * 重置候选词
@@ -79,19 +89,47 @@ object DictDecoder {
         sessionCommittedText = ""
         activeCandidate = 0
         activeCandidateBar = 0
-        activeStrokeFilter = 0
+        activeStrokeFilterSequence.clear()
         RimeEngine.reset()
         updateCandidatesValue(emptyList())
     }
 
     /**
-     * 设置笔画首笔筛选
+     * 追加笔画筛选（连续点选）
      */
-    fun setStrokeFilter(strokeCode: Int) {
-        activeStrokeFilter = if (activeStrokeFilter == strokeCode) 0 else strokeCode
+    fun appendStrokeFilter(strokeCode: Int) {
+        activeStrokeFilterSequence.add(strokeCode)
         activeCandidate = 0
         activeCandidateBar = 0
-        var filtered = filterCandidatesByStroke(RimeEngine.showCandidates, activeStrokeFilter)
+        applyStrokeFilter()
+    }
+
+    /**
+     * 移除末尾笔画（删除键优先消费笔画）
+     * @return 如果成功回退了一笔则返回 true，如果本无笔画筛选则返回 false
+     */
+    fun popStrokeFilter(): Boolean {
+        if (activeStrokeFilterSequence.isNotEmpty()) {
+            activeStrokeFilterSequence.removeAt(activeStrokeFilterSequence.size - 1)
+            activeCandidate = 0
+            activeCandidateBar = 0
+            applyStrokeFilter()
+            return true
+        }
+        return false
+    }
+
+    fun clearStrokeFilter() {
+        if (activeStrokeFilterSequence.isNotEmpty()) {
+            activeStrokeFilterSequence.clear()
+            activeCandidate = 0
+            activeCandidateBar = 0
+            applyStrokeFilter()
+        }
+    }
+
+    private fun applyStrokeFilter() {
+        var filtered = filterCandidatesByStrokeSequence(RimeEngine.showCandidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
         updateCandidatesValue(filtered)
     }
@@ -144,26 +182,36 @@ object DictDecoder {
     }
 
     /**
-     * 根据笔画对候选词列表过滤
+     * 根据连续笔画序列（对应短语中每个汉字的首笔）对候选词列表过滤
+     * 规则：第 i 个笔画(1..5) 对应匹配候选词中第 i 个汉字的首笔
      */
-    private fun filterCandidatesByStroke(list: List<CandidateListItem>, strokeCode: Int): List<CandidateListItem> {
-        if (strokeCode <= 0 || list.isEmpty()) return list
+    private fun filterCandidatesByStrokeSequence(list: List<CandidateListItem>, strokes: List<Int>): List<CandidateListItem> {
+        if (strokes.isEmpty() || list.isEmpty()) return list
 
-        val size = list.size
-        val filtered = ArrayList<CandidateListItem>(size)
-        for (i in 0 until size) {
-            val item = list[i]
+        val strokeCount = strokes.size
+        val filtered = ArrayList<CandidateListItem>(list.size)
+
+        for (item in list) {
             if (item.comment == "📋") {
                 filtered.add(item)
                 continue
             }
             val text = item.text
-            if (text.isNotEmpty()) {
-                val firstChar = text[0]
-                val firstStroke = CharFirstStrokeMap.getFirstStroke(firstChar)
-                if (firstStroke == 0 || firstStroke == strokeCode) {
-                    filtered.add(item)
+            if (text.length < strokeCount) {
+                continue
+            }
+            var matches = true
+            for (i in 0 until strokeCount) {
+                val strokeCode = strokes[i]
+                if (strokeCode <= 0) continue
+                val firstCharStroke = CharFirstStrokeMap.getFirstStroke(text[i])
+                if (firstCharStroke != 0 && firstCharStroke != strokeCode) {
+                    matches = false
+                    break
                 }
+            }
+            if (matches) {
+                filtered.add(item)
             }
         }
         return filtered
@@ -212,7 +260,7 @@ object DictDecoder {
                 val realRimeIndex = (realIndexToPass - englishOffset).coerceAtLeast(0)
 
                 val selectedWord = RimeEngine.selectCandidate(realRimeIndex)
-                activeStrokeFilter = 0 // 选择候选词后重置笔画筛选
+                activeStrokeFilterSequence.clear() // 选择候选词后重置笔画筛选
 
                 val newCandidates = RimeEngine.showCandidates
                 val clickedText = if (candId in currentList.indices) currentList[candId].text else selectedWord.orEmpty()
@@ -268,7 +316,7 @@ object DictDecoder {
         }
 
         isAssociate = showComposition.isBlank()
-        var filtered = filterCandidatesByStroke(candidates, activeStrokeFilter)
+        var filtered = filterCandidatesByStrokeSequence(candidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
         updateCandidatesValue(filtered)
     }

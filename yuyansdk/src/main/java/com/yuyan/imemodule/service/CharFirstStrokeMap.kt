@@ -21,6 +21,17 @@ object CharFirstStrokeMap {
     val STROKE_LABELS = arrayOf("一", "丨", "丿", "丶", "ㄥ")
     val STROKE_CODES = intArrayOf(STROKE_HENG, STROKE_SHU, STROKE_PIE, STROKE_DIAN, STROKE_ZHE)
 
+    fun getLabelByCode(code: Int): String {
+        return when (code) {
+            STROKE_HENG -> "一"
+            STROKE_SHU -> "丨"
+            STROKE_PIE -> "丿"
+            STROKE_DIAN -> "丶"
+            STROKE_ZHE -> "ㄥ"
+            else -> ""
+        }
+    }
+
     // 全量规范汉字 -> 首笔编码 (1..5)
     private val firstStrokeMap = HashMap<Char, Int>(10000)
     // 一级常用汉字表 (3,500常用字)

@@ -270,7 +270,7 @@ class CandidatesContainer(context: Context, inputView: InputView) : BaseContaine
                     DevicesUtils.tryPlayKeyDown()
                     DevicesUtils.tryVibrate(this)
                     val strokeCode = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_CODES[position]
-                    DictDecoder.setStrokeFilter(strokeCode)
+                    DictDecoder.appendStrokeFilter(strokeCode)
                     showCandidatesView()
                 }
             } else if (hasRimePrefixs) {

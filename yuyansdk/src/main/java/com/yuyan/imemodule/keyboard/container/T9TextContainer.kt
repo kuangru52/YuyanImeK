@@ -247,7 +247,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                     DevicesUtils.tryPlayKeyDown()
                     DevicesUtils.tryVibrate(this)
                     val strokeCode = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_CODES[position]
-                    DictDecoder.setStrokeFilter(strokeCode)
+                    DictDecoder.appendStrokeFilter(strokeCode)
                     updateSymbolListView()
                 }
             } else if (hasRimePrefixs) {

@@ -136,7 +136,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     init {
-        initNavbarBackground(service)
         mSkbRoot = LayoutInflater.from(context).inflate(R.layout.sdk_skb_container, this, false) as RelativeLayout
         addView(mSkbRoot)
         mSkbCandidatesBarView = mSkbRoot.findViewById(R.id.candidates_bar)
@@ -148,6 +147,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mInputKeyboardContainer = mSkbRoot.findViewById(R.id.ll_input_keyboard_container)
         mAddPhrasesLayout = EditPhrasesView(context)
         mLlKeyboardBottomHolder = mSkbRoot.findViewById(R.id.iv_keyboard_holder)
+        initNavbarBackground(service)
         KeyboardManager.instance.setData(mSkbRoot.findViewById(R.id.skb_input_keyboard_view), this)
         PopupComponent.get().root.let { root ->
             root.parent?.let { (it as ViewGroup).removeView(root) }
@@ -441,6 +441,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         } else {
             mSkbRoot.translationX = 0f
             mSkbRoot.translationY = 0f
+            val fallbackNav = getNavigationBarHeight()
+            if (env.systemNavbarWindowsBottom <= 0 && fallbackNav > 0) {
+                env.systemNavbarWindowsBottom = fallbackNav
+            }
             val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
             if (fullDisplayEnable && !env.isLandscape) {
                 mFullDisplayKeyboardBar = FullDisplayKeyboardBar(context, this)
@@ -1511,17 +1515,36 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private fun initNavbarBackground(service: ImeService?) {
         updateNavbarAppearance(service)
+        val fallbackNav = getNavigationBarHeight()
+        if (EnvironmentSingleton.instance.systemNavbarWindowsBottom <= 0 && fallbackNav > 0) {
+            EnvironmentSingleton.instance.systemNavbarWindowsBottom = fallbackNav
+            updateBottomHolderHeight()
+        }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val env = EnvironmentSingleton.instance
-            env.systemNavbarWindowsBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
-            mLlKeyboardBottomHolder.minimumHeight = when {
-                env.keyboardModeFloat -> 0
-                fullDisplayEnable -> env.heightForFullDisplayBar + env.systemNavbarWindowsBottom
-                else -> env.systemNavbarWindowsBottom
-            }
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            env.systemNavbarWindowsBottom = if (navBottom > 0) navBottom else getNavigationBarHeight()
+            updateBottomHolderHeight()
             insets
         }
+    }
+
+    private fun getNavigationBarHeight(): Int {
+        val res = context.resources
+        val resId = res.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (resId > 0) res.getDimensionPixelSize(resId) else 0
+    }
+
+    private fun updateBottomHolderHeight() {
+        val holder = mLlKeyboardBottomHolder ?: return
+        val env = EnvironmentSingleton.instance
+        val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
+        holder.minimumHeight = when {
+            env.keyboardModeFloat -> 0
+            fullDisplayEnable -> env.heightForFullDisplayBar + env.systemNavbarWindowsBottom
+            else -> env.systemNavbarWindowsBottom
+        }
+        holder.requestLayout()
     }
 
     private fun updateNavbarAppearance(service: ImeService? = this.service) {
