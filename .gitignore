@@ -13,3 +13,10 @@ keystore/keystore.properties
 *.log
 .cxx/
 
+# Output binaries & release artifacts
+/app/offline/
+*.apk
+*.aab
+*.dm
+output-metadata.json
+
