@@ -98,7 +98,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val keyShadow = switch(
         R.string.keyboard_key_shadow,
         "keyboard_key_shadow_enable",
-        true
+        false
     ) {
         keyBorder.getValue()
     }

@@ -60,7 +60,7 @@ object ThemePreset {
         langKeyBackgroundColor = 0xFF9EDADB.toInt(),
         symbolKeyBackgroundColor = 0xFFF9D694.toInt(),
         numberKeyBackgroundColor = 0xFF92B1AB.toInt(),
-        sideSymbolKeyBackgroundColor = 0xFFDEE3E9.toInt(),
+        sideSymbolKeyBackgroundColor = 0xFFFFFFFF.toInt(),
         sideSymbolKeyTextColor = 0xFF37474F.toInt(),
         sideSymbolKeyPressColor = 0x1F000000,
         arrowButtonBackgroundColor = 0xFFC9CED1.toInt(),
