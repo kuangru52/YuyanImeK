@@ -134,6 +134,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             updateBlurWindow()
         }
     }
+    private val backgroundBlurLayoutChangeListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        post { updateBlurWindow() }
+    }
 
     init {
         mSkbRoot = LayoutInflater.from(context).inflate(R.layout.sdk_skb_container, this, false) as RelativeLayout
@@ -160,6 +163,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             )
         }
         initView(context)
+        mSkbRoot.findViewById<View>(R.id.v_background_blur)?.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
+        mLlMainKeyboardCard.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
         imeGlassBlurWindow?.dispose()
         imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
     }
@@ -210,9 +215,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // Bounds changes are the only layout events that require repositioning the blur window.
-        // Avoid a WindowManager update on every layout pass while the dialog exists.
-        if (changed) {
+        post {
             updateBlurWindow()
         }
     }
@@ -460,13 +463,20 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             // 百度皮肤：卡片铺到屏幕底，12dp 安全边距改由 ll_foreground_content
             // 内部 padding 承担，这样背景到边、按键仍留在边距以上。
             val bdsTheme = BdsSkinRepository.hasSkin(ThemeManager.activeTheme.name)
-            mSkbRoot.bottomPadding = if (bdsTheme) 0 else mBottomPaddingKey.getValue()
+            val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(ThemeManager.activeTheme)
+            mSkbRoot.bottomPadding = if (bdsTheme || isBlurEnabled) 0 else mBottomPaddingKey.getValue()
             mSkbRoot.rightPadding = mRightPaddingKey.getValue()
-            val bottomPaddingDp = getAutoKeyboardBottomPaddingDp()
+            val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
+            val bottomPaddingDp = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
+                mBottomPaddingKey.getValue()
+            } else {
+                autoPaddingDp
+            }
             mLlForegroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
         }
         KeyboardManager.instance.switchKeyboard()
         applyTopWindowCornerRadius()
+        post { updateBlurWindow() }
     }
 
     private fun getAutoKeyboardBottomPaddingDp(): Int {
@@ -480,12 +490,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val env = EnvironmentSingleton.instance
         val activeTheme = ThemeManager.activeTheme
         val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
-        val bottomPaddingDp = getAutoKeyboardBottomPaddingDp()
+        val bdsTheme = BdsSkinRepository.hasSkin(activeTheme.name)
+        val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
+        val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
+        val bottomPaddingDp = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
+            mBottomPaddingKey.getValue()
+        } else {
+            autoPaddingDp
+        }
         val foregroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
         foregroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
         val radiusPx = dp(radiusDp).toFloat()
         val baseColor = activeTheme.keyboardColor
-        val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
 
         val isNightMode = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val blurStyle = appPrefs.internal.keyboardBlurStyle.getValue()
@@ -655,9 +671,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
         if (isFloat) {
             mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
-        } else if (isBdsSkin) {
-            // 整张卡片已经铺了面板图，底部 Holder 直接透明，
-            // 让面板图连续穿到最底部和 12dp 安全边距。
+        } else if (isBdsSkin || isBlurEnabled) {
+            // 百度皮肤或高斯模糊开启时：整张卡片（含 v_background_blur）延伸到最底部，
+            // 底部 Holder 保持透明，让高斯模糊与半透明遮罩连续穿透 12dp 空间与导航栏，彻底消除割裂感！
             mLlKeyboardBottomHolder.setBackgroundColor(Color.TRANSPARENT)
         } else {
             val holderColor = if (maskBaseColor != 0) {

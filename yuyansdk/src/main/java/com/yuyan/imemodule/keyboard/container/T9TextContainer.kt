@@ -137,11 +137,12 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
             } else {
                 softKeyboard.keyYMargin
             }
+            val topMargin = (softKeySymbolHolder?.mTop ?: 0) + softKeyboard.keyYMargin
             val colWidth = (skbWidth / 7.0f).toInt()
             val leftX = (skbWidth * (3.0f / 7.0f)).toInt()
             LayoutParams(colWidth, 0).apply {
                 leftOfParent(leftX)
-                topOfParent(softKeyboard.keyYMargin)
+                topOfParent(topMargin)
                 bottomOfParent(bottomMargin)
             }
         } else if (bottomSymbol) {

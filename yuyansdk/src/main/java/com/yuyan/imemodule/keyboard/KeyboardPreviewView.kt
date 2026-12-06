@@ -447,11 +447,16 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     val prefixLp = if (centerSymbol) {
                         val colWidth = (instance.skbWidth / 7.0f).toInt()
                         val leftX = (instance.skbWidth * (3.0f / 7.0f)).toInt()
-                        val bottomMargin = softKeyboard.keyYMargin
-                        LayoutParams(colWidth, instance.skbHeight - softKeyboard.keyYMargin - bottomMargin).apply {
+                        val bottomMargin = if (softKeySymbolHolder != null) {
+                            instance.skbHeight - softKeySymbolHolder.mBottom + softKeyboard.keyYMargin
+                        } else {
+                            softKeyboard.keyYMargin
+                        }
+                        val topMargin = (softKeySymbolHolder?.mTop ?: 0) + softKeyboard.keyYMargin
+                        LayoutParams(colWidth, instance.skbHeight - topMargin - bottomMargin).apply {
                             addRule(BELOW, candidatesBarView!!.id)
                             leftMargin = leftX
-                            topMargin = softKeyboard.keyYMargin
+                            this.topMargin = topMargin
                         }
                     } else if (bottomSymbol) {
                         val widthRaw = softKeySymbolHolder?.let { it.mRight - it.mLeft } ?: 0
