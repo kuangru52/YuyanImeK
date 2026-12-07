@@ -1567,6 +1567,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         try {
             service?.window?.window?.also { win ->
                 win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                WindowCompat.setDecorFitsSystemWindows(win, false)
 
                 val activeTheme = ThemeManager.activeTheme
                 val env = EnvironmentSingleton.instance
