@@ -1573,7 +1573,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
                 val isNightMode = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)
 
-                val bottomColor = if (isBdsSkin) {
+                val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
+
+                val bottomColor = if (isBlurEnabled) {
+                    Color.TRANSPARENT
+                } else if (isBdsSkin) {
                     val variant = BdsSkinRepository.activeSkin()?.variant(env.isLandscape)
                     variant?.let { com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer.panelBottomColor(it, activeTheme) } ?: activeTheme.keyboardColor
                 } else {
