@@ -1567,12 +1567,37 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         try {
             service?.window?.window?.also { win ->
                 win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-                win.navigationBarColor = Color.TRANSPARENT
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) win.isNavigationBarContrastEnforced = false
-                val isSystemDark = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)
+
+                val activeTheme = ThemeManager.activeTheme
+                val env = EnvironmentSingleton.instance
+                val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
+                val isNightMode = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context)
+
+                val bottomColor = if (isBdsSkin) {
+                    val variant = BdsSkinRepository.activeSkin()?.variant(env.isLandscape)
+                    variant?.let { com.yuyan.imemodule.data.theme.bds.BdsSkinRenderer.panelBottomColor(it, activeTheme) } ?: activeTheme.keyboardColor
+                } else {
+                    val maskBaseColor = try {
+                        if (activeTheme.keyboardColor != 0) activeTheme.keyboardColor else if (isNightMode) Color.parseColor("#18181C") else Color.WHITE
+                    } catch (_: Throwable) {
+                        if (isNightMode) Color.parseColor("#18181C") else Color.WHITE
+                    }
+                    if (maskBaseColor != 0) {
+                        Color.rgb(Color.red(maskBaseColor), Color.green(maskBaseColor), Color.blue(maskBaseColor))
+                    } else if (activeTheme.keyboardColor != 0) {
+                        Color.rgb(Color.red(activeTheme.keyboardColor), Color.green(activeTheme.keyboardColor), Color.blue(activeTheme.keyboardColor))
+                    } else {
+                        if (isNightMode) Color.parseColor("#18181C") else Color.WHITE
+                    }
+                }
+
+                win.navigationBarColor = bottomColor
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    win.isNavigationBarContrastEnforced = false
+                }
                 val isKeyboardDark = ThemeManager.isThemeDark()
                 val controller = WindowCompat.getInsetsController(win, win.decorView)
-                controller.isAppearanceLightStatusBars = !isSystemDark
+                controller.isAppearanceLightStatusBars = !isNightMode
                 controller.isAppearanceLightNavigationBars = !isKeyboardDark
             }
         } catch (_: Exception) {}
