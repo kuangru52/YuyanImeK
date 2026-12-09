@@ -183,7 +183,7 @@ object DictDecoder {
 
     /**
      * 根据连续笔画序列（对应短语中每个汉字的首笔）对候选词列表过滤
-     * 规则：第 i 个笔画(1..5) 对应匹配候选词中第 i 个汉字的首笔
+     * 规则：第 i 个笔画(1..5) 对应匹配候选词中第 i 个汉字的首笔；允许单字/短候选词匹配其对应前缀笔画
      */
     private fun filterCandidatesByStrokeSequence(list: List<CandidateListItem>, strokes: List<Int>): List<CandidateListItem> {
         if (strokes.isEmpty() || list.isEmpty()) return list
@@ -196,12 +196,16 @@ object DictDecoder {
                 filtered.add(item)
                 continue
             }
-            val text = item.text
-            if (text.length < strokeCount) {
+            if (item.comment == "🔤") {
                 continue
             }
+            val text = item.text
+            if (text.isEmpty()) {
+                continue
+            }
+            val checkLen = minOf(text.length, strokeCount)
             var matches = true
-            for (i in 0 until strokeCount) {
+            for (i in 0 until checkLen) {
                 val strokeCode = strokes[i]
                 if (strokeCode <= 0) continue
                 val firstCharStroke = CharFirstStrokeMap.getFirstStroke(text[i])
@@ -260,10 +264,22 @@ object DictDecoder {
                 val realRimeIndex = (realIndexToPass - englishOffset).coerceAtLeast(0)
 
                 val selectedWord = RimeEngine.selectCandidate(realRimeIndex)
-                activeStrokeFilterSequence.clear() // 选择候选词后重置笔画筛选
-
                 val newCandidates = RimeEngine.showCandidates
                 val clickedText = if (candId in currentList.indices) currentList[candId].text else selectedWord.orEmpty()
+
+                // 选择候选词后更新笔画筛选：若拼音输入全部完结上屏则清空；若尚有剩余未上屏拼音，则按已选字数顺延消费对应的笔画数
+                if (activeStrokeFilterSequence.isNotEmpty()) {
+                    if (RimeEngine.showComposition.isBlank()) {
+                        activeStrokeFilterSequence.clear()
+                    } else {
+                        val consumedCount = clickedText.length.coerceAtMost(activeStrokeFilterSequence.size)
+                        repeat(consumedCount) {
+                            if (activeStrokeFilterSequence.isNotEmpty()) {
+                                activeStrokeFilterSequence.removeAt(0)
+                            }
+                        }
+                    }
+                }
                 val fullCommit = RimeEngine.preCommitText.ifEmpty { clickedText }
                 val incrementalCommit = if (sessionCommittedText.isNotEmpty() && fullCommit.startsWith(sessionCommittedText)) {
                     fullCommit.substring(sessionCommittedText.length)
