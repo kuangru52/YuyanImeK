@@ -39,7 +39,12 @@ object DictDecoder {
         }
 
     val composingStrForCommit: String
-        get() = RimeEngine.preCommitText
+        get() {
+            val preCommit = RimeEngine.preCommitText
+            if (preCommit.isNotBlank()) return preCommit
+            val comp = RimeEngine.showComposition.ifBlank { RimeEngine.uncommittedComposition }
+            return comp.replace("'", "").trim()
+        }
 
     val uncommittedComposition: String
         get() = RimeEngine.uncommittedComposition

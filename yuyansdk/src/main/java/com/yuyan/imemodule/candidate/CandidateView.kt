@@ -143,8 +143,11 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
                 true
             }
             KeyEvent.KEYCODE_ENTER -> {
-                if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) sendKeyEvent(keyCode)
-                else commitDecInfoText(DictDecoder.composingStrForCommit)
+                if (!DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) {
+                    commitDecInfoText(DictDecoder.composingStrForCommit)
+                } else {
+                    sendKeyEvent(keyCode)
+                }
                 resetToIdleState()
                 true
             }

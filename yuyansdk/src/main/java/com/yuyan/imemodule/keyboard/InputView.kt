@@ -1178,7 +1178,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             KeyEvent.KEYCODE_CLEAR -> resetToIdleState()
             KeyEvent.KEYCODE_ENTER -> {
-                if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) {
+                if (!DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) {
                     commitDecInfoText(DictDecoder.composingStrForCommit)
                 } else {
                     sendKeyEvent(keyCode)

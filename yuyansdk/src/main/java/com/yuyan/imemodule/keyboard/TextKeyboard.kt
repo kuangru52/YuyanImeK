@@ -433,7 +433,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val isLeftEdge = kotlin.math.abs(softKey.mLeft - minLeft) <= 15
         val isRightEdge = kotlin.math.abs(softKey.mRight - maxRight) <= 15
 
-        val outerXPadding = dp(6)
+        val outerXPadding = 0
         val outerBottomPadding = dp(6)
 
         val left = softKey.mLeft + keyXMargin + (if (isLeftEdge) outerXPadding else 0)
@@ -535,8 +535,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val isLeftEdge = kotlin.math.abs(softKey.mLeft - minLeft) <= 15
         val isRightEdge = kotlin.math.abs(softKey.mRight - maxRight) <= 15
 
-        // 外侧按键安全内缩边距，防止贴紧屏幕最边缘
-        val outerXPadding = dp(6)
+        // 外侧按键边距保持全局一致，防止删除/回车/符号等功能键右侧或左侧出现与字母键不一致的额外内缩留白
+        val outerXPadding = 0
 
         val left = softKey.mLeft + keyXMargin + (if (isLeftEdge) outerXPadding else 0)
         val top = softKey.mTop + keyYMargin
