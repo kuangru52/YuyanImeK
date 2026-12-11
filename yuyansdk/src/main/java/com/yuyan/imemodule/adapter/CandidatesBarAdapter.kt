@@ -16,7 +16,6 @@ import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.DataBaseKT
-import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.UserWordManager
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.service.DictDecoder
@@ -131,16 +130,17 @@ class CandidatesBarAdapter(context: Context?) :
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
                     runCatching {
+                        val cleanWord = word.trim()
                         // 1. 从 SQLite 数据库删除 (user_word 及 phrase 表)
-                        val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
+                        val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(cleanWord) }.getOrNull()
                         if (userWord != null) {
                             DataBaseKT.instance.userWordDao().deleteById(userWord.id)
                         }
-                        DataBaseKT.instance.userWordDao().deleteByWord(word)
+                        DataBaseKT.instance.userWordDao().deleteByWord(cleanWord)
 
-                        val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
+                        val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(cleanWord) }.getOrNull()
                         if (phrase != null) {
-                            DataBaseKT.instance.phraseDao().deleteByContent(word)
+                            DataBaseKT.instance.phraseDao().deleteByContent(cleanWord)
                         }
 
                         // 2. 尝试从 Rime 引擎调起 Shift+Delete 清理 Rime 内存中的用户词条
@@ -159,10 +159,8 @@ class CandidatesBarAdapter(context: Context?) :
                         // 3. 立即清空 CustomEngine 内存缓存
                         com.yuyan.inputmethod.CustomEngine.clearCache()
 
-                        // 4. 异步落盘 custom_phrase.txt 并重载 Schema
-                        ThreadPoolUtils.executeSingleton {
-                            UserWordManager.syncCustomPhraseFile(reloadSchema = true)
-                        }
+                        // 4. 同步落盘 custom_phrase.txt 并重载 Schema，使 Rime 引擎立即刷新
+                        UserWordManager.syncCustomPhraseFile(reloadSchema = true)
 
                         Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
                         DictDecoder.updateDecodingCandidate()
@@ -177,22 +175,9 @@ class CandidatesBarAdapter(context: Context?) :
             if (window != null) {
                 if (context !is android.app.Activity) {
                     window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
-                    val token = view.windowToken
-                        ?: view.rootView?.windowToken
-                        ?: KeyboardManager.instance.currentContainer?.windowToken
-                        ?: KeyboardManager.instance.currentContainer?.rootView?.windowToken
-                    token?.let {
-                        val lp = window.attributes
-                        lp.token = it
-                        window.attributes = lp
-                    }
                 }
             }
-            try {
-                dialog.show()
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+            dialog.show()
             true
         }
     }
