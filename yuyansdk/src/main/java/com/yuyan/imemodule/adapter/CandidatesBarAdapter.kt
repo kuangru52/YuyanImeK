@@ -15,6 +15,7 @@ import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.database.DataBaseKT
+import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.UserWordManager
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.service.DictDecoder
@@ -123,12 +124,7 @@ class CandidatesBarAdapter(context: Context?) :
             val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
             val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
 
-            val themedContext = androidx.appcompat.view.ContextThemeWrapper(
-                view.context,
-                androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog_Alert
-            )
-
-            val dialog = AlertDialog.Builder(themedContext)
+            val dialog = AlertDialog.Builder(view.context)
                 .setTitle(R.string.user_dict_candidate_delete_title)
                 .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -154,8 +150,26 @@ class CandidatesBarAdapter(context: Context?) :
                 }
                 .create()
 
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
-            dialog.show()
+            val window = dialog.window
+            if (window != null) {
+                if (view.context !is android.app.Activity) {
+                    window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
+                    val token = view.windowToken
+                        ?: view.rootView?.windowToken
+                        ?: KeyboardManager.instance.currentContainer?.windowToken
+                        ?: KeyboardManager.instance.currentContainer?.rootView?.windowToken
+                    token?.let {
+                        val lp = window.attributes
+                        lp.token = it
+                        window.attributes = lp
+                    }
+                }
+            }
+            try {
+                dialog.show()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             true
         }
     }
