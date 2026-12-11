@@ -1,29 +1,37 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.emoji2.widget.EmojiTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.manager.UserWordManager
-import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.service.DictDecoder
+import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
+import com.yuyan.imemodule.utils.DialogStyleUtils
+import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.inputmethod.RimeEngine
 import com.yuyan.inputmethod.core.Rime
-import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import splitties.dimensions.dp
-import android.widget.Toast
 
 /**
  * 候选词界面适配器
@@ -113,7 +121,7 @@ class CandidatesBarAdapter(context: Context?) :
                 mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
             }
         }
-        // 长按删除自造词/候选词：直接弹窗询问用户确认删除
+        // 长按删除自造词/候选词：通过内嵌 PopupWindow 弹出卡片式对话框，不触发窗口焦点丢失，键盘绝对不上收
         view.setOnLongClickListener {
             val currentPosition = holder.bindingAdapterPosition
             if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
@@ -123,62 +131,139 @@ class CandidatesBarAdapter(context: Context?) :
             // 确保当前刚打完、尚未触发防抖落盘的自造词立即写入数据库
             com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
 
-            val context = view.context
-            val dialog = AlertDialog.Builder(context)
-                .setTitle(R.string.user_dict_candidate_delete_title)
-                .setMessage(context.getString(R.string.user_dict_candidate_delete_message, word))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
-                    runCatching {
-                        val cleanWord = word.trim()
-                        // 1. 从 SQLite 数据库删除 (user_word 及 phrase 表)
-                        val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(cleanWord) }.getOrNull()
-                        if (userWord != null) {
-                            DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-                        }
-                        DataBaseKT.instance.userWordDao().deleteByWord(cleanWord)
+            showDeleteConfirmPopup(view, word, currentPosition)
+            true
+        }
+    }
 
-                        val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(cleanWord) }.getOrNull()
-                        if (phrase != null) {
-                            DataBaseKT.instance.phraseDao().deleteByContent(cleanWord)
-                        }
+    private fun showDeleteConfirmPopup(anchorView: View, word: String, position: Int) {
+        val context = anchorView.context
+        val isDark = DialogStyleUtils.isDarkUiMode(context)
 
-                        // 2. 尝试从 Rime 引擎调起 Shift+Delete 清理 Rime 内存中的用户词条
-                        val showCandidates = RimeEngine.showCandidates
-                        val realRimeIndex = currentPosition - RimeEngine.customPhraseSize
-                        if (realRimeIndex >= 0 && realRimeIndex < showCandidates.size) {
-                            runCatching {
-                                val delKey = Rime.getRimeKeycodeByName("Delete")
-                                if (delKey > 0) {
-                                    Rime.selectCandidate(realRimeIndex)
-                                    Rime.processKey(delKey, 1) // 1 = Shift
-                                }
-                            }
-                        }
+        val cardBgColor = if (isDark) Color.parseColor("#2C2C2E") else Color.parseColor("#FFFFFF")
+        val titleTextColor = if (isDark) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+        val msgTextColor = if (isDark) Color.parseColor("#EBEBF5") else Color.parseColor("#3C3C43")
+        val btnDeleteColor = if (isDark) Color.parseColor("#34C759") else Color.parseColor("#059669")
+        val btnCancelColor = if (isDark) Color.parseColor("#8E8E93") else Color.parseColor("#666666")
 
-                        // 3. 立即清空 CustomEngine 内存缓存
-                        com.yuyan.inputmethod.CustomEngine.clearCache()
+        val density = context.resources.displayMetrics.density
+        val cardPadding = (18 * density).toInt()
+        val parentW = anchorView.rootView?.width ?: (360 * density).toInt()
+        val cardWidth = (parentW * 0.82f).toInt().coerceIn((260 * density).toInt(), (340 * density).toInt())
 
-                        // 4. 同步落盘 custom_phrase.txt 并重载 Schema，使 Rime 引擎立即刷新
-                        UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+        val rootLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(cardPadding, cardPadding, cardPadding, cardPadding)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16 * density
+                setColor(cardBgColor)
+            }
+            elevation = 12 * density
+        }
 
-                        Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
-                        DictDecoder.updateDecodingCandidate()
-                    }.onFailure { e ->
-                        e.printStackTrace()
-                        Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
+        // Title: 删除用户词
+        val tvTitle = TextView(context).apply {
+            text = context.getString(R.string.user_dict_candidate_delete_title)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(titleTextColor)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        rootLayout.addView(tvTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Message: 确定删除“刺陵”吗？删除后该词将不再被自动联想。
+        val tvMessage = TextView(context).apply {
+            text = context.getString(R.string.user_dict_candidate_delete_message, word)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(msgTextColor)
+            setPadding(0, (12 * density).toInt(), 0, (18 * density).toInt())
+        }
+        rootLayout.addView(tvMessage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Buttons: 取消 | 删除
+        val btnLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+
+        var popupWindow: PopupWindow? = null
+
+        val btnCancel = TextView(context).apply {
+            text = context.getString(android.R.string.cancel)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(btnCancelColor)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+            setOnClickListener {
+                popupWindow?.dismiss()
+            }
+        }
+
+        val btnDelete = TextView(context).apply {
+            text = context.getString(R.string.user_dict_candidate_delete)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(btnDeleteColor)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+            setOnClickListener {
+                popupWindow?.dismiss()
+                performDeleteCandidate(word, position)
+            }
+        }
+
+        btnLayout.addView(btnCancel)
+        btnLayout.addView(btnDelete)
+        rootLayout.addView(btnLayout, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        popupWindow = PopupWindow(rootLayout, cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+            isFocusable = true
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+
+        val parentView = anchorView.rootView ?: anchorView
+        popupWindow.showAtLocation(parentView, Gravity.CENTER, 0, 0)
+    }
+
+    private fun performDeleteCandidate(word: String, position: Int) {
+        runCatching {
+            val cleanWord = word.trim()
+            // 1. 从 SQLite 数据库删除 (user_word 及 phrase 表)
+            val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(cleanWord) }.getOrNull()
+            if (userWord != null) {
+                DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+            }
+            DataBaseKT.instance.userWordDao().deleteByWord(cleanWord)
+
+            val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(cleanWord) }.getOrNull()
+            if (phrase != null) {
+                DataBaseKT.instance.phraseDao().deleteByContent(cleanWord)
+            }
+
+            // 2. 尝试从 Rime 引擎调起 Shift+Delete 清理 Rime 内存中的用户词条
+            val showCandidates = RimeEngine.showCandidates
+            val realRimeIndex = position - RimeEngine.customPhraseSize
+            if (realRimeIndex >= 0 && realRimeIndex < showCandidates.size) {
+                runCatching {
+                    val delKey = Rime.getRimeKeycodeByName("Delete")
+                    if (delKey > 0) {
+                        Rime.selectCandidate(realRimeIndex)
+                        Rime.processKey(delKey, 1) // 1 = Shift
                     }
                 }
-                .create()
-
-            val window = dialog.window
-            if (window != null) {
-                if (context !is android.app.Activity) {
-                    window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
-                }
             }
-            dialog.show()
-            true
+
+            // 3. 立即清空 CustomEngine 内存缓存
+            com.yuyan.inputmethod.CustomEngine.clearCache()
+
+            // 4. 同步落盘 custom_phrase.txt 并重载 Schema，使 Rime 引擎立即刷新
+            UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+
+            Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+            DictDecoder.updateDecodingCandidate()
+        }.onFailure { e ->
+            e.printStackTrace()
+            Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
