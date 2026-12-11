@@ -109,28 +109,38 @@ class CandidatesBarAdapter(context: Context?) :
                 mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
             }
         }
-        // 长按仅允许删除 K 版数据库中由用户自动学习/自造的词；导入词库和系统词不受影响。
+        // 长按删除自造词/候选词
         view.setOnLongClickListener {
             val currentPosition = holder.bindingAdapterPosition
             if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
             val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty()
             if (word.isBlank()) return@setOnLongClickListener false
+
+            // 确保当前刚打完、尚未触发防抖落盘的自造词立即写入数据库
+            com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
+
             val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
-            if (userWord == null || userWord.fileName.isNotBlank()) {
-                Toast.makeText(view.context, R.string.user_dict_candidate_not_deletable, Toast.LENGTH_SHORT).show()
-                return@setOnLongClickListener true
-            }
+            val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
+
             AlertDialog.Builder(view.context)
                 .setTitle(R.string.user_dict_candidate_delete_title)
                 .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
                     runCatching {
-                        DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+                        if (userWord != null) {
+                            DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+                        } else {
+                            DataBaseKT.instance.userWordDao().deleteByWord(word)
+                        }
+                        if (phrase != null) {
+                            DataBaseKT.instance.phraseDao().deleteByContent(word)
+                        }
                         ThreadPoolUtils.executeSingleton {
                             UserWordManager.syncCustomPhraseFile(reloadSchema = true)
                         }
                         Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+                        DictDecoder.updateDecodingCandidate()
                     }.onFailure {
                         Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
                     }
