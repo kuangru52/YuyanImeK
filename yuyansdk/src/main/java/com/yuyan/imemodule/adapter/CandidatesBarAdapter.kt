@@ -123,29 +123,34 @@ class CandidatesBarAdapter(context: Context?) :
             val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
             val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
 
+            val deleteAction = {
+                runCatching {
+                    if (userWord != null) {
+                        DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+                    } else {
+                        DataBaseKT.instance.userWordDao().deleteByWord(word)
+                    }
+                    if (phrase != null) {
+                        DataBaseKT.instance.phraseDao().deleteByContent(word)
+                    }
+                    com.yuyan.inputmethod.CustomEngine.clearCache()
+                    ThreadPoolUtils.executeSingleton {
+                        UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+                    }
+                    Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+                    DictDecoder.updateDecodingCandidate()
+                }.onFailure {
+                    Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+
             try {
                 val dialog = AlertDialog.Builder(view.context)
                     .setTitle(R.string.user_dict_candidate_delete_title)
                     .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
-                        runCatching {
-                            if (userWord != null) {
-                                DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-                            } else {
-                                DataBaseKT.instance.userWordDao().deleteByWord(word)
-                            }
-                            if (phrase != null) {
-                                DataBaseKT.instance.phraseDao().deleteByContent(word)
-                            }
-                            ThreadPoolUtils.executeSingleton {
-                                UserWordManager.syncCustomPhraseFile(reloadSchema = true)
-                            }
-                            Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
-                            DictDecoder.updateDecodingCandidate()
-                        }.onFailure {
-                            Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
-                        }
+                        deleteAction()
                     }
                     .create()
 
@@ -163,22 +168,8 @@ class CandidatesBarAdapter(context: Context?) :
                 }
                 dialog.show()
             } catch (_: Exception) {
-                // 安全降级：若弹窗因 Window Token 异常失败，直接安全删除并 Toast 提示，绝不闪退
-                runCatching {
-                    if (userWord != null) {
-                        DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-                    } else {
-                        DataBaseKT.instance.userWordDao().deleteByWord(word)
-                    }
-                    if (phrase != null) {
-                        DataBaseKT.instance.phraseDao().deleteByContent(word)
-                    }
-                    ThreadPoolUtils.executeSingleton {
-                        UserWordManager.syncCustomPhraseFile(reloadSchema = true)
-                    }
-                    Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
-                    DictDecoder.updateDecodingCandidate()
-                }
+                // 安全降级：直接执行删除动作
+                deleteAction()
             }
             true
         }
