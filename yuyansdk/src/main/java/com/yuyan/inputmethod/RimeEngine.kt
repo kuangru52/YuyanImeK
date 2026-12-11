@@ -37,12 +37,14 @@ object RimeEngine {
     }
     fun init() {
         Rime.getInstance(false)
+        syncPrivacyMode()
     }
 
     fun selectSchema(mod: String): Boolean {
         keyRecordStack.clear()
         charCase = MASK_CASE_LOWER
         Rime.startup(Launcher.instance.context, true)
+        syncPrivacyMode()
         return Rime.selectSchema(mod)
     }
 
@@ -366,5 +368,13 @@ object RimeEngine {
     fun nextExpressionWindow(window: Int): Int? =
         if (window >= EXPRESSION_MAX_WINDOW) null
         else (window * 4).coerceAtMost(EXPRESSION_MAX_WINDOW)
+
+    /**
+     * 将当前隐私档位下发给引擎，控制用户词库学习是否开启。
+     */
+    private fun syncPrivacyMode() {
+        val privacy = AppPrefs.getInstance().other.privacyMode.getValue().recordsUserDict
+        Rime.setYuyanPrivacyMode(privacy)
+    }
 
 }

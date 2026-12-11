@@ -55,7 +55,14 @@
         <action
             android:id="@+id/action_settingsFragment_to_dictSettingsFragment"
             app:destination="@id/dictSettingsFragment" />
+        <action
+            android:id="@+id/action_settingsFragment_to_dataPrivacyFragment"
+            app:destination="@id/dataPrivacyFragment" />
     </fragment>
+    <fragment
+        android:id="@+id/dataPrivacyFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.DataPrivacyFragment"
+        android:label="@string/data_privacy" />
     <fragment
         android:id="@+id/sidebarSymbolFragment"
         android:name="com.yuyan.imemodule.ui.fragment.SidebarSymbolFragment"

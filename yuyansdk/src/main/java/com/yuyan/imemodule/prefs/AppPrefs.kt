@@ -371,6 +371,24 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
     @Suppress("unused")
     inner class Other : ManagedPreferenceCategory(R.string.setting_ime_other, sharedPreferences) {
         val imeHideIcon = switch(R.string.ime_hide_icon, "ime_hide_icon_enable", false, R.string.ime_hide_icon_tips)
+
+        /** 隐私档位：正常 / 隐私 / 无痕，具体行为见 PrivacyManager */
+        val privacyMode = list(
+            R.string.setting_privacy_mode,
+            "privacy_mode",
+            com.yuyan.imemodule.prefs.behavior.PrivacyMode.normal,
+            com.yuyan.imemodule.prefs.behavior.PrivacyMode,
+            listOf(
+                com.yuyan.imemodule.prefs.behavior.PrivacyMode.normal,
+                com.yuyan.imemodule.prefs.behavior.PrivacyMode.privacy,
+                com.yuyan.imemodule.prefs.behavior.PrivacyMode.incognito
+            ),
+            listOf(
+                R.string.setting_privacy_mode_normal,
+                R.string.setting_privacy_mode_privacy,
+                R.string.setting_privacy_mode_incognito
+            )
+        )
     }
 
     inner class Clipboard : ManagedPreferenceCategory(R.string.clipboard, sharedPreferences) {

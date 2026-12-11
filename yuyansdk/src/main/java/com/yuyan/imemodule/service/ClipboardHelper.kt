@@ -6,6 +6,7 @@ import android.os.Build
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.Clipboard
+import com.yuyan.imemodule.manager.PrivacyManager
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.clipboardManager
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
@@ -29,6 +30,8 @@ object ClipboardHelper : OnPrimaryClipChangedListener {
     }
 
     override fun onPrimaryClipChanged() {
+        // 无痕档：完全不捕获剪切板内容
+        if (PrivacyManager.isIncognito()) return
         val isClipboardListening = AppPrefs.getInstance().clipboard.clipboardListening.getValue()
         if (!isClipboardListening) return
 

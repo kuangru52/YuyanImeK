@@ -1,87 +1,19 @@
 package com.yuyan.imemodule.ui.fragment
 
 import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.preference.PreferenceGroup
 import com.yuyan.imemodule.R
-import com.yuyan.imemodule.manager.UserDataManager
-import com.yuyan.imemodule.utils.AppUtil
-import com.yuyan.imemodule.utils.CardUserDataPreference
 import com.yuyan.imemodule.utils.InputMethodUtil
 import com.yuyan.imemodule.utils.TestInputBoxPreference
-import com.yuyan.imemodule.utils.TimeUtils
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
-import com.yuyan.imemodule.utils.importErrorDialog
-import com.yuyan.imemodule.utils.queryFileName
-import com.yuyan.imemodule.view.widget.withLoadingDialog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import com.yuyan.imemodule.ui.fragment.base.CsPreferenceFragment
-import kotlin.time.Duration.Companion.milliseconds
 
 class ImeSettingsFragment : CsPreferenceFragment() {
-
-    private var exportTimestamp = System.currentTimeMillis()
-    private lateinit var exportLauncher: ActivityResultLauncher<String>
-    private lateinit var importLauncher: ActivityResultLauncher<String>
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        importLauncher =
-            registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri == null) return@registerForActivityResult
-                val ctx = requireContext()
-                val cr = ctx.contentResolver
-                lifecycleScope.withLoadingDialog(ctx) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        val name = cr.queryFileName(uri) ?: return@withContext
-                        if (!name.endsWith(".zip")) {
-                            ctx.importErrorDialog(R.string.exception_user_data_filename, name)
-                            return@withContext
-                        }
-                        try {
-                            val inputStream = cr.openInputStream(uri) ?: return@withContext
-                            UserDataManager.import(inputStream).getOrThrow()
-                            withContext(Dispatchers.Main) {
-                                delay(400.milliseconds)
-                                AppUtil.showRestartNotification(ctx)
-                                Toast.makeText(ctx, R.string.user_data_imported, Toast.LENGTH_SHORT).show()
-                                AppUtil.exit()
-                            }
-                        } catch (e: Exception) {
-                            ctx.importErrorDialog(e)
-                        }
-                    }
-                }
-            }
-        exportLauncher =
-            registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-                if (uri == null) return@registerForActivityResult
-                val ctx = requireContext()
-                lifecycleScope.withLoadingDialog(requireContext()) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        try {
-                            val outputStream = ctx.contentResolver.openOutputStream(uri)!!
-                            UserDataManager.export(outputStream).getOrThrow()
-                        } catch (e: Exception) {
-                            ctx.importErrorDialog(e)
-                        }
-                    }
-                }
-            }
-    }
 
     private fun PreferenceGroup.addDestinationPreference(
         @StringRes title: Int,
@@ -211,29 +143,13 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.id.action_settingsFragment_to_dictSettingsFragment,
                 )
 
-                // 点击展开【用户数据】选项
-                val userDataPref = CardUserDataPreference(requireContext()).apply {
-                    title = "用户数据"
-                    summary = "备份导出与恢复导入本地设置与历史"
-                    icon = ContextCompat.getDrawable(requireContext(), R.drawable.ic_menu_reset)
-                    onExportClick = {
-                        exportTimestamp = System.currentTimeMillis()
-                        exportLauncher.launch("yuyanIme_${TimeUtils.iso8601UTCDateTime(exportTimestamp)}.zip")
-                    }
-                    onImportClick = {
-                        val dialog = AlertDialog.Builder(requireContext())
-                            .setIconAttribute(android.R.attr.alertDialogIcon)
-                            .setTitle(R.string.import_user_data)
-                            .setMessage(R.string.confirm_import_user_data)
-                            .setPositiveButton(android.R.string.ok) { _, _ ->
-                                importLauncher.launch("application/zip")
-                            }
-                            .create()
-                        com.yuyan.imemodule.utils.DialogStyleUtils.styleDialog(dialog, requireContext())
-                        dialog.show()
-                    }
-                }
-                addPreference(userDataPref)
+                // 数据与隐私：点击进入独立页面（备份导入导出 + 隐私模式）
+                addDestinationPreference(
+                    R.string.data_privacy,
+                    getString(R.string.data_privacy_summary),
+                    R.drawable.ic_menu_reset,
+                    R.id.action_settingsFragment_to_dataPrivacyFragment,
+                )
             }
 
             // 4. 关于 (独立白色圆角矩形卡片，带 18dp 分栏间距)

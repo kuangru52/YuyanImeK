@@ -349,6 +349,118 @@ open class CardListPreference @JvmOverloads constructor(
     }
 }
 
+open class CardPrivacyModePreference(context: Context) : Preference(context), ICardPreferenceItem {
+    override var isFirstInGroup: Boolean = false
+    override var isLastInGroup: Boolean = false
+
+    private val modes = listOf(
+        com.yuyan.imemodule.prefs.behavior.PrivacyMode.normal,
+        com.yuyan.imemodule.prefs.behavior.PrivacyMode.privacy,
+        com.yuyan.imemodule.prefs.behavior.PrivacyMode.incognito
+    )
+    private val labels = listOf(
+        R.string.setting_privacy_mode_normal,
+        R.string.setting_privacy_mode_privacy,
+        R.string.setting_privacy_mode_incognito
+    )
+    private val summaries = listOf(
+        R.string.setting_privacy_mode_summary_normal,
+        R.string.setting_privacy_mode_summary_privacy,
+        R.string.setting_privacy_mode_summary_incognito
+    )
+
+    var mode: com.yuyan.imemodule.prefs.behavior.PrivacyMode =
+        com.yuyan.imemodule.prefs.behavior.PrivacyMode.normal
+    var onModeChange: ((com.yuyan.imemodule.prefs.behavior.PrivacyMode) -> Unit)? = null
+
+    /** 外部（如切换隐私档位后）刷新当前选中项与摘要 */
+    fun updateMode(newMode: com.yuyan.imemodule.prefs.behavior.PrivacyMode, summaryText: CharSequence? = null) {
+        if (newMode == mode && summaryText == null) return
+        mode = newMode
+        if (summaryText != null) summary = summaryText
+        notifyChanged()
+    }
+
+    init {
+        layoutResource = R.layout.sdk_item_preference_card_single
+        isIconSpaceReserved = false
+        isSingleLineTitle = false
+    }
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        bindCardViewHolder(holder, this)
+
+        val inlineContainer = holder.findViewById(R.id.inline_expand_container) as? android.widget.LinearLayout
+        val arrowRight = holder.findViewById(R.id.arrow_right) as? ImageView
+        arrowRight?.isVisible = false
+        if (inlineContainer == null) return
+
+        inlineContainer.removeAllViews()
+        inlineContainer.isVisible = true
+        val ctx = context
+        val density = ctx.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+
+        modes.forEachIndexed { index, item ->
+            val row = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                isClickable = true
+                isFocusable = true
+            }
+            val radio = android.widget.RadioButton(ctx).apply {
+                isChecked = item == mode
+                isClickable = false
+                isFocusable = false
+            }
+            row.addView(
+                radio,
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            val texts = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            texts.addView(android.widget.TextView(ctx).apply {
+                text = ctx.getString(labels[index])
+                textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(ContextCompat.getColor(ctx, R.color.settings_title_text))
+            })
+            texts.addView(android.widget.TextView(ctx).apply {
+                text = ctx.getString(summaries[index])
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(ctx, R.color.settings_summary_text))
+            })
+            row.addView(texts)
+
+            row.setOnClickListener {
+                if (callChangeListener(item)) {
+                    mode = item
+                    notifyChanged()
+                    onModeChange?.invoke(item)
+                }
+            }
+            inlineContainer.addView(
+                row,
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+    }
+}
+
 open class CardSwitchListPreference @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,

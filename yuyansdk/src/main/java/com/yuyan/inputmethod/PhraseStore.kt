@@ -1,5 +1,6 @@
 package com.yuyan.inputmethod
 
+import com.yuyan.imemodule.manager.PrivacyManager
 import com.yuyan.inputmethod.core.Rime
 
 /**
@@ -40,6 +41,8 @@ object PhraseStore {
     }
 
     fun add(codes: Collection<String>, content: String, keep: Boolean = false): Boolean {
+        // 无痕档：禁止新增常用语
+        if (PrivacyManager.isIncognito()) return false
         val csv = codes.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
         if (csv.isEmpty() || content.isEmpty()) return false
         return Rime.addPhrase(csv, content, keep)
