@@ -42,16 +42,6 @@ class KeyRecordStack {
         for (key in keyRecords) {
             if (key is InputKey.T9Key && !key.consumed) {
                 sb.append(key.toString())
-            } else if (key is InputKey.PinyinKey) {
-                if (sb.isNotEmpty() && !sb.endsWith("'")) {
-                    sb.append("'")
-                }
-                sb.append(key.pinyin)
-                sb.append("'")
-            } else if (key is InputKey.Apostrophe) {
-                if (sb.isNotEmpty() && !sb.endsWith("'")) {
-                    sb.append("'")
-                }
             }
         }
         return sb.toString()
