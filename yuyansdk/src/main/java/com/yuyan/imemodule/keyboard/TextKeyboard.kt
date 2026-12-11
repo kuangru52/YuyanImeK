@@ -434,7 +434,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val isRightEdge = kotlin.math.abs(softKey.mRight - maxRight) <= 15
 
         val outerXPadding = 0
-        val outerBottomPadding = dp(6)
+        // 底行不再额外上收 6dp：要和同一行的空格键、回车键等高对齐，
+        // 否则“123/符号”组合键看起来比旁边的键矮一截。
+        val outerBottomPadding = 0
 
         val left = softKey.mLeft + keyXMargin + (if (isLeftEdge) outerXPadding else 0)
         val top = softKey.mTop + keyYMargin

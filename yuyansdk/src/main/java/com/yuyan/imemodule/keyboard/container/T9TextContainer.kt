@@ -207,8 +207,13 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val isLx17 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
         val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
         val isTopMode = isLx17 && prefixMode == Lx17PrefixMode.Top
+        val isBottomMode = isLx17 && prefixMode == Lx17PrefixMode.Bottom
 
         val isPrefixs = hasRimePrefixs || DictDecoder.activeStrokeFilter != 0
+
+        // 底筛一屏显示数量：符号、笔画 5 个；拼音 3 个（格子更宽，不拥挤、不折行）
+        val pinyinPrefix = hasRimePrefixs && !isStrokeFilterEnabled
+        val horizontalCount = if (isBottomMode && pinyinPrefix) 3 else 5
 
         val prefixs: Array<String>
         val selectedIdx: Int
@@ -269,7 +274,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
 
         val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
         if (existingAdapter != null) {
-            existingAdapter.updateData(prefixs, isPrefixs, selectedIdx)
+            existingAdapter.updateData(prefixs, isPrefixs, selectedIdx, horizontalCount)
         } else {
             val adapter = PrefixAdapter(context, prefixs, isPrefixs) {
                 val arguments = Bundle()
@@ -277,6 +282,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                 AppUtil.launchSettingsToPrefix(context, arguments)
             }
             adapter.selectedIndex = selectedIdx
+            adapter.horizontalVisibleCount = horizontalCount
             mRVLeftPrefix.setAdapter(adapter)
         }
     }

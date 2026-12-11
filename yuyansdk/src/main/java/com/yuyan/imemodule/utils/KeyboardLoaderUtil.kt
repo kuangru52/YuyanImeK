@@ -449,6 +449,7 @@ class KeyboardLoaderUtil private constructor() {
         }
         val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
         if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.Bottom) {
+            // 底筛：选择区、空格、123/符号、回车四把键的宽度维持原样，不做任何宽度调整
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.330f }
             t9Keys[1].apply { mLeftF = 0.335f; widthF = 0.330f }
             t9Keys[2].apply { mLeftF = 0.665f; widthF = 0.125f }

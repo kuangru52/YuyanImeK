@@ -37,9 +37,18 @@ class PrefixAdapter(
 
     var selectedIndex: Int = -1
 
+    /**
+     * 底筛（横向符号/拼音栏）一屏显示的数量：
+     * 符号、笔画 5 个；拼音 3 个，避免长拼音挤成一团或折行。
+     */
+    var horizontalVisibleCount: Int = VISIBLE_COUNT
+
     companion object {
         private const val TYPE_SYMBOL = 0
         private const val TYPE_SETTING = 1
+
+        /** 侧栏（顶栏、左栏、中栏、底栏）一屏固定显示 5 个 */
+        private const val VISIBLE_COUNT = 5
     }
 
     private val inflater: LayoutInflater = LayoutInflater.from(context)
@@ -57,7 +66,18 @@ class PrefixAdapter(
             ThemeManager.addOnChangedListener(themeListener)
             themeListenerRegistered = true
         }
+        // 竖排侧栏高度第一次量出来（或随键盘高度变化）后重新绑定一次，
+        // 否则首次绑定读到高度 0，会按屏幕高度的 28% 估一个偏大的项高，导致第 5 个被裁掉
+        recyclerView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val h = v.height
+            if (h > 0 && h != lastColumnHeight) {
+                lastColumnHeight = h
+                v.post { if (itemCount > 0) notifyDataSetChanged() }
+            }
+        }
     }
+
+    private var lastColumnHeight = -1
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
@@ -68,7 +88,7 @@ class PrefixAdapter(
         }
     }
 
-    private fun getItemWidth(recyclerView: RecyclerView?): Int {
+    private fun getItemWidth(recyclerView: RecyclerView?, visibleCount: Int = VISIBLE_COUNT): Int {
         val ctx = recyclerView?.context ?: mRecyclerView?.context
         if (recyclerView == null && ctx == null) return 120
         val density = ctx?.resources?.displayMetrics?.density ?: 2f
@@ -78,32 +98,41 @@ class PrefixAdapter(
         val paddingLeft = recyclerView?.paddingLeft ?: 0
         val paddingRight = recyclerView?.paddingRight ?: 0
         val availableWidth = (totalWidth - paddingLeft - paddingRight).coerceAtLeast(1)
-        val visibleCount = 5
-        val totalMargin = (visibleCount * 2 * 2 * density).toInt()
-        return ((availableWidth - totalMargin) / visibleCount).coerceAtLeast(1)
+        val count = visibleCount.coerceAtLeast(1)
+        // 每个 item 左右各留 2dp 间距，把间距预先从宽度里扣掉，
+        // 保证一屏正好显示 count 个，不会挤出第 count+1 个的半个。
+        val totalMargin = (count * 2 * 2 * density).toInt()
+        return ((availableWidth - totalMargin) / count).coerceAtLeast(1)
     }
 
     private fun getItemHeight(recyclerView: RecyclerView?): Int {
         val ctx = recyclerView?.context ?: mRecyclerView?.context
         if (recyclerView == null && ctx == null) return 100
-        val density = ctx?.resources?.displayMetrics?.density ?: 2f
         val totalHeight = recyclerView?.height?.takeIf { it > 0 }
             ?: recyclerView?.layoutParams?.height?.takeIf { it > 0 }
             ?: ((ctx?.resources?.displayMetrics?.heightPixels ?: 1920) * 0.28f).toInt()
         val paddingTop = recyclerView?.paddingTop ?: 0
         val paddingBottom = recyclerView?.paddingBottom ?: 0
         val availableHeight = (totalHeight - paddingTop - paddingBottom).coerceAtLeast(1)
-        val minItemHeight = (44 * density).toInt()
-        return (availableHeight / 5).coerceAtLeast(minItemHeight)
+        // 竖排侧栏固定容纳 5 个：整栏等分，不留额外外边距，保证第 5 个不被裁掉
+        return (availableHeight / VISIBLE_COUNT).coerceAtLeast(1)
     }
 
-    fun updateData(newDatas: Array<String>, isPrefixs: Boolean = false, selectedIdx: Int = -1) {
-        if (this.isPrefixs == isPrefixs && this.selectedIndex == selectedIdx && this.mDatas.contentEquals(newDatas)) {
+    fun updateData(
+        newDatas: Array<String>,
+        isPrefixs: Boolean = false,
+        selectedIdx: Int = -1,
+        horizontalCount: Int = VISIBLE_COUNT,
+    ) {
+        if (this.isPrefixs == isPrefixs && this.selectedIndex == selectedIdx &&
+            this.horizontalVisibleCount == horizontalCount && this.mDatas.contentEquals(newDatas)
+        ) {
             return
         }
         this.mDatas = newDatas
         this.isPrefixs = isPrefixs
         this.selectedIndex = selectedIdx
+        this.horizontalVisibleCount = horizontalCount
         notifyDataSetChanged()
     }
 
@@ -155,7 +184,7 @@ class PrefixAdapter(
         val view = inflater.inflate(R.layout.sdk_item_list_alpha_symbol_noraml, parent, false)
         val recyclerView = (parent as? RecyclerView) ?: mRecyclerView
         if (recyclerView?.layoutManager?.canScrollHorizontally() == true) {
-            val itemWidth = getItemWidth(recyclerView)
+            val itemWidth = getItemWidth(recyclerView, horizontalVisibleCount)
             view.layoutParams = RecyclerView.LayoutParams(
                 itemWidth,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -229,19 +258,23 @@ class PrefixAdapter(
                 }
                 holder.tvSymbolType.background = capsuleBg
             } else if (isHorizontal) {
-                // 2. 底筛模式（乱序17底筛）：横向布局，无胶囊框，文本居中
-                val itemWidth = getItemWidth(rv)
+                // 2. 底筛模式（乱序17底筛）：横向布局，无胶囊框，文本居中，
+                // 一屏正好显示 horizontalVisibleCount 个（符号/笔画 5、拼音 3），
+                // 每个左右留 2dp 间距，第 N+1 个不会再露半个进来
+                val count = horizontalVisibleCount
+                val itemWidth = getItemWidth(rv, count)
+                val itemMargin = (2 * density).toInt()
                 val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
                     ?: RecyclerView.LayoutParams(itemWidth, ViewGroup.LayoutParams.MATCH_PARENT)
                 lp.width = itemWidth
-                lp.setMargins(0, 0, 0, 0)
+                lp.setMargins(itemMargin, 0, itemMargin, 0)
                 holder.itemView.layoutParams = lp
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
                 holder.tvSymbolType.background = null
             } else {
                 // 3. 竖排模式（拼音9键侧边栏 / 乱序17左筛、中筛）：
-                // 宽度 MATCH_PARENT，高度为 1/5 屏高，文本居中浮在底层大底板上，无胶囊框
+                // 宽度 MATCH_PARENT，高度为整栏的 1/5，文本居中浮在底层大底板上，无胶囊框
                 if (rv != null) {
                     val itemHeight = getItemHeight(rv)
                     if (itemHeight > 0) {
@@ -249,8 +282,8 @@ class PrefixAdapter(
                             ?: RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight)
                         lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                         lp.height = itemHeight
-                        val mY = (2 * density).toInt()
-                        lp.setMargins(0, mY, 0, mY)
+                        // 外边距为 0，5 个加起来正好等于整栏高度，第 5 个不会被挤出可视区
+                        lp.setMargins(0, 0, 0, 0)
                         holder.itemView.layoutParams = lp
                     }
                 }
@@ -276,6 +309,9 @@ class PrefixAdapter(
             tvSymbolType.scaleMode = AutoScaleTextView.Mode.Proportional
             tvSymbolType.gravity = Gravity.CENTER
             tvSymbolType.setTextColor(theme.sideSymbolKeyTextColor)
+            // 一律单行：拼音再长也只在格子内横向缩放，不会折成两行
+            tvSymbolType.maxLines = 1
+            tvSymbolType.isSingleLine = true
         }
     }
 
