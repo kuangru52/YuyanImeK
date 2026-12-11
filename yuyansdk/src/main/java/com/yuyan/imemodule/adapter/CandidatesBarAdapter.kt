@@ -1,13 +1,13 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
-import android.app.AlertDialog
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.appcompat.app.AlertDialog
 import androidx.emoji2.widget.EmojiTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.R
@@ -147,7 +147,19 @@ class CandidatesBarAdapter(context: Context?) :
                     }
                 }
                 .create()
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
+
+            val window = dialog.window
+            if (window != null) {
+                if (view.context !is android.app.Activity) {
+                    window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
+                    val token = view.windowToken ?: view.rootView?.windowToken
+                    token?.let {
+                        val lp = window.attributes
+                        lp.token = it
+                        window.attributes = lp
+                    }
+                }
+            }
             dialog.show()
             true
         }
