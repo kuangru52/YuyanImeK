@@ -110,7 +110,7 @@ class CandidatesBarAdapter(context: Context?) :
                 mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
             }
         }
-        // 长按删除自造词/候选词
+        // 长按删除自造词/候选词：直接弹窗询问用户确认删除
         view.setOnLongClickListener {
             val currentPosition = holder.bindingAdapterPosition
             if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
@@ -123,54 +123,39 @@ class CandidatesBarAdapter(context: Context?) :
             val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
             val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
 
-            val deleteAction = {
-                runCatching {
-                    if (userWord != null) {
-                        DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-                    } else {
-                        DataBaseKT.instance.userWordDao().deleteByWord(word)
-                    }
-                    if (phrase != null) {
-                        DataBaseKT.instance.phraseDao().deleteByContent(word)
-                    }
-                    com.yuyan.inputmethod.CustomEngine.clearCache()
-                    ThreadPoolUtils.executeSingleton {
-                        UserWordManager.syncCustomPhraseFile(reloadSchema = true)
-                    }
-                    Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
-                    DictDecoder.updateDecodingCandidate()
-                }.onFailure {
-                    Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+            val themedContext = androidx.appcompat.view.ContextThemeWrapper(
+                view.context,
+                androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog_Alert
+            )
 
-            try {
-                val dialog = AlertDialog.Builder(view.context)
-                    .setTitle(R.string.user_dict_candidate_delete_title)
-                    .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
-                        deleteAction()
-                    }
-                    .create()
-
-                val window = dialog.window
-                if (window != null) {
-                    if (view.context !is android.app.Activity) {
-                        window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
-                        val token = view.windowToken ?: view.rootView?.windowToken
-                        token?.let {
-                            val lp = window.attributes
-                            lp.token = it
-                            window.attributes = lp
+            val dialog = AlertDialog.Builder(themedContext)
+                .setTitle(R.string.user_dict_candidate_delete_title)
+                .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
+                    runCatching {
+                        if (userWord != null) {
+                            DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+                        } else {
+                            DataBaseKT.instance.userWordDao().deleteByWord(word)
                         }
+                        if (phrase != null) {
+                            DataBaseKT.instance.phraseDao().deleteByContent(word)
+                        }
+                        com.yuyan.inputmethod.CustomEngine.clearCache()
+                        ThreadPoolUtils.executeSingleton {
+                            UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+                        }
+                        Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+                        DictDecoder.updateDecodingCandidate()
+                    }.onFailure {
+                        Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
                     }
                 }
-                dialog.show()
-            } catch (_: Exception) {
-                // 安全降级：直接执行删除动作
-                deleteAction()
-            }
+                .create()
+
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
+            dialog.show()
             true
         }
     }
