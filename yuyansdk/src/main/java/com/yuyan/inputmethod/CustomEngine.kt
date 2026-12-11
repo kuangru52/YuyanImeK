@@ -26,20 +26,23 @@ object CustomEngine {
     }
 
     /**
-     * 根据输入拼音文本估计音节数
+     * 根据输入拼音文本估计音节数：按元音串出现次数计，9 键的数字串按每 3 位一个音节粗估。
+     * 之前按整串长度拍数字，会把 "banl"（2 个音节）当成 1 个，导致长词全被过滤掉。
      */
     private fun estimateSyllableCount(rawComposition: String): Int {
         if (rawComposition.isBlank()) return 1
-        val singleQuotes = rawComposition.count { it == '\'' }
-        if (singleQuotes > 0) {
-            return singleQuotes + 1
+        val text = rawComposition.trim()
+        if (text.all { it in '0'..'9' }) {
+            return ((text.length + 2) / 3).coerceAtLeast(1)
         }
-        val len = rawComposition.length
-        return when {
-            len <= 4 -> 1
-            len <= 7 -> 2
-            else -> (len / 3.5).toInt().coerceAtLeast(1)
+        var groups = 0
+        var previousIsVowel = false
+        for (ch in text.lowercase()) {
+            val isVowel = ch in "aeiouvü"
+            if (isVowel && !previousIsVowel) groups++
+            previousIsVowel = isVowel
         }
+        return groups.coerceAtLeast(1)
     }
 
     fun processImportedWords(text: String): MutableList<String> {

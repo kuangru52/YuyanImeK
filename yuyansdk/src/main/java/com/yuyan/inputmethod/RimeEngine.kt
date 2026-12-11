@@ -19,11 +19,14 @@ object RimeEngine {
     var showCandidates: List<CandidateListItem> = emptyList() // 所有待展示的候选词
     var showComposition: String = "" // 候选词上方展示的拼音
     var preCommitText: String = "" // 待提交的文字
-    var customPhraseSize: Int = 0 // 导入词库候选词长度（只有导入词库会占前缀，引擎候选紧随其后）
+    /** 导入词库候选在候选栏中的起始下标；-1 表示当前候选没有导入词。导入词统一排在引擎候选之后，避免抢位。 */
+    var importedStart: Int = -1
     const val MASK_CASE_LOWER = 0
     /** 算式扫描的初始窗口与最大窗口 */
     const val EXPRESSION_INITIAL_WINDOW = 64
     const val EXPRESSION_MAX_WINDOW = 4096
+    /** 导入词库候选最多补几条，避免整屏被第三方词占满 */
+    private const val MAX_IMPORTED_CANDIDATES = 4
     private var charCase = 0x0000
 
     /** 引擎算式扫描结果 */
@@ -69,26 +72,25 @@ object RimeEngine {
     }
 
     fun selectCandidate(index: Int): String? {
-        if (index in 0 until customPhraseSize) {
+        // 导入词库候选排在引擎候选之后，选中时直接上屏，不走引擎
+        if (importedStart >= 0 && index >= importedStart && index < showCandidates.size) {
             val selectedText = showCandidates.getOrNull(index)?.text ?: ""
             keyRecordStack.clear()
             Rime.clearComposition()
             preCommitText = selectedText
             showComposition = ""
             showCandidates = emptyList()
-            customPhraseSize = 0
+            importedStart = -1
             return preCommitText
         }
 
-
-
-        val indexReal = index - customPhraseSize
-        Rime.selectCandidate(indexReal)
+        Rime.selectCandidate(index)
         keyRecordStack.pushCandidateSelectAction()
         return updateCandidatesOrCommitText()
     }
 
     fun getNextPageCandidates(): Array<CandidateListItem> {
+        importedStart = -1
         return if (Rime.hasRight()) {
             Rime.processKey(keyRecordStack.getRimeKeycodeByName("Page_Down"), 0)
            val candidates = Rime.getRimeContext()!!.candidates
@@ -177,7 +179,7 @@ object RimeEngine {
 
     /**
      * 原版逻辑：判断候选栏里某个位置的词是否来自 Rime 用户词典（自造词 / 自动学习词）。
-     * 候选栏前 customPhraseSize 个是导入词库候选，不属于 Rime 用户词典。
+     * 排在引擎候选之后的几条是导入词库词，不属于 Rime 用户词典。
      */
     fun isRimeUserDictCandidate(position: Int): Boolean {
         val rimeIndex = rimeCandidateIndex(position) ?: return false
@@ -196,15 +198,16 @@ object RimeEngine {
         return deleted
     }
 
-    /** 候选栏位置 → Rime 引擎候选下标；属于导入词库候选前缀时返回 null */
+    /** 候选栏位置 → Rime 引擎候选下标；落在导入词库候选区间时返回 null */
     private fun rimeCandidateIndex(position: Int): Int? {
         if (position !in showCandidates.indices) return null
-        if (position < customPhraseSize) return null
-        return position - customPhraseSize
+        if (importedStart >= 0 && position >= importedStart) return null
+        return position
     }
 
     fun reset() {
         showCandidates = emptyList()
+        importedStart = -1
         showComposition = ""
         preCommitText = ""
         keyRecordStack.clear()
@@ -244,18 +247,22 @@ object RimeEngine {
 
 
         val candidates = Rime.getRimeContext()?.candidates?.asList() ?: emptyList()
-        customPhraseSize = 0
+        importedStart = -1
         val compositionText = Rime.compositionText
         showCandidates = when {
             compositionText.isNotBlank() -> {
-                // 只有"导入词库"这一层还由我们自己注入，自造词/常用语/日期都由引擎直接给候选
+                // 只有"导入词库"这一层还由我们自己注入，自造词/常用语/日期都由引擎直接给候选。
+                // 注入位置放在引擎候选之后，并且去掉引擎已有的词、最多补 4 条，
+                // 否则整屏都会被第三方词库（比如太极拳词库）占满，正常打字被顶掉。
+                val engineTexts = candidates.mapTo(HashSet()) { it.text }
                 val imported = CustomEngine.processImportedWords(compositionText)
-                if (imported.isNotEmpty()) {
-                    val importedItems = imported.map { content -> CandidateListItem("📋", content) }
-                    customPhraseSize = importedItems.size
-                    importedItems.plus(candidates)
-                } else {
+                    .filterNot { content -> content in engineTexts }
+                    .take(MAX_IMPORTED_CANDIDATES)
+                if (imported.isEmpty()) {
                     candidates
+                } else {
+                    importedStart = candidates.size
+                    candidates + imported.map { content -> CandidateListItem("词库", content) }
                 }
             }
             else -> candidates
