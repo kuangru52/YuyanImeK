@@ -1,7 +1,6 @@
 package com.yuyan.imemodule.ui.fragment
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -63,7 +62,6 @@ class DataPrivacyFragment : CsPreferenceFragment() {
                             withContext(Dispatchers.Main) {
                                 delay(400.milliseconds)
                                 com.yuyan.imemodule.utils.AppUtil.showRestartNotification(ctx)
-                                Toast.makeText(ctx, R.string.user_data_imported, Toast.LENGTH_SHORT).show()
                                 com.yuyan.imemodule.utils.AppUtil.exit()
                             }
                         } catch (e: Exception) {
@@ -158,11 +156,5 @@ class DataPrivacyFragment : CsPreferenceFragment() {
         PrivacyManager.applyMode()
         preferenceScreen.findPreference<CardPrivacyModePreference>(KEY_PRIVACY_MODE)
             ?.updateMode(mode, privacyModeSummary())
-        val toast = when (mode) {
-            PrivacyMode.normal -> null
-            PrivacyMode.privacy -> R.string.privacy_mode_applied_privacy
-            PrivacyMode.incognito -> R.string.privacy_mode_applied_incognito
-        }
-        toast?.let { Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show() }
     }
 }
