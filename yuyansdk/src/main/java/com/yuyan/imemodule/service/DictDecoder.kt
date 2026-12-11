@@ -223,8 +223,11 @@ object DictDecoder {
             for (i in 0 until checkLen) {
                 val strokeCode = strokes[i]
                 if (strokeCode <= 0) continue
-                val firstCharStroke = CharFirstStrokeMap.getFirstStroke(text[i])
-                if (firstCharStroke != 0 && firstCharStroke != strokeCode) {
+                // 扩展区汉字是代理对，按 Char 取到的半个字不参与判断
+                if (Character.isHighSurrogate(text[i]) || Character.isLowSurrogate(text[i])) continue
+                val mask = CharFirstStrokeMap.getFirstStrokeMask(text[i])
+                // 两套表都查不到的字放行，不因缺数据误杀
+                if (mask != 0 && (mask and (1 shl (strokeCode - 1))) == 0) {
                     matches = false
                     break
                 }
