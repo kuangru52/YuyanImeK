@@ -80,6 +80,17 @@ object DictDecoder {
         }
     }
 
+    /**
+     * 候选栏位置 → RimeEngine.showCandidates 里的真实位置。
+     *
+     * 候选栏展示前可能被笔画筛选、生僻字筛选过滤过，位置不能直接当引擎下标用，
+     * 这里按词面文本回查，供"长按删除用户词"定位到正确的引擎候选。
+     */
+    fun indexInRimeCandidates(position: Int): Int {
+        val item = getCandidate(position) ?: return -1
+        return RimeEngine.showCandidates.indexOfFirst { it.text == item.text }
+    }
+
     // 连续笔画筛选序列 (手心输入法模式)
     val activeStrokeFilterSequence = ArrayList<Int>()
     val activeStrokeFilter: Int

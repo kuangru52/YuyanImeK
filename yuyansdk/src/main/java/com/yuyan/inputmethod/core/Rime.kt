@@ -127,6 +127,23 @@ class Rime(fullCheck: Boolean) {
             return selectRimeAssociate(index)
         }
 
+        /**
+         * 删除指定候选词（仅用户词典里的词生效，系统词库词引擎侧会忽略）。
+         * 删除后候选列表会重排，需要刷新上下文。
+         */
+        @JvmStatic
+        fun deleteCandidate(index: Int): Boolean {
+            return deleteRimeCandidate(index).also {
+                updateContext()
+            }
+        }
+
+        /** 判断指定候选词是否来自用户词典（自造词 / 自动学习词），供 UI 决定是否允许删除。 */
+        @JvmStatic
+        fun isUserDictCandidate(index: Int): Boolean {
+            return isYuyanUserDictCandidate(index)
+        }
+
         @JvmStatic
         external fun startupRime(context: Context, sharedDir: String, userDir: String, fullCheck: Boolean, )
 
@@ -174,6 +191,12 @@ class Rime(fullCheck: Boolean) {
 
         @JvmStatic
         external fun selectRimeAssociate(index: Int): Boolean
+
+        @JvmStatic
+        external fun deleteRimeCandidate(index: Int): Boolean
+
+        @JvmStatic
+        external fun isYuyanUserDictCandidate(index: Int): Boolean
 
         /** 供 Rime native 通知回调调用；只做非阻塞分发。 */
         @JvmStatic

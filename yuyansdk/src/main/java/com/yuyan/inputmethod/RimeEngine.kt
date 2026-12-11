@@ -180,6 +180,34 @@ object RimeEngine {
         }
     }
 
+    /**
+     * 原版逻辑：判断候选栏里某个位置的词是否来自 Rime 用户词典（自造词 / 自动学习词）。
+     * 候选栏前 customPhraseSize 个是我们自定义引擎（个性化短语、学习词）给的候选，不属于 Rime 用户词典。
+     */
+    fun isRimeUserDictCandidate(position: Int): Boolean {
+        val rimeIndex = rimeCandidateIndex(position) ?: return false
+        // 万一某台机器上装的是没带这两个接口的旧 native 库，也只当"不可删"，绝不让输入法崩
+        return runCatching { Rime.isUserDictCandidate(rimeIndex) }.getOrDefault(false)
+    }
+
+    /**
+     * 原版逻辑：精确删除这一条用户词典词。
+     * 只删引擎里这一条学习记录，不碰系统词库、不动其它学习词，删完立刻刷新候选。
+     */
+    fun deleteRimeUserDictCandidate(position: Int): Boolean {
+        val rimeIndex = rimeCandidateIndex(position) ?: return false
+        val deleted = runCatching { Rime.deleteCandidate(rimeIndex) }.getOrDefault(false)
+        updateCandidatesOrCommitText()
+        return deleted
+    }
+
+    /** 候选栏位置 → Rime 引擎候选下标；属于自定义短语前缀时返回 null */
+    private fun rimeCandidateIndex(position: Int): Int? {
+        if (position !in showCandidates.indices) return null
+        if (position < customPhraseSize) return null
+        return position - customPhraseSize
+    }
+
     fun reset() {
         showCandidates = emptyList()
         pinyins = emptyArray()

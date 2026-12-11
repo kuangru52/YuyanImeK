@@ -142,20 +142,9 @@ class ImportedDictsFragment : CsPreferenceFragment() {
         val ctx = requireContext()
         val dao = DataBaseKT.instance.userWordDao()
 
-        val rawFileNames = dao.getAllFileNames()
-        val fileNames = mutableListOf<String>()
-        var legacyCount = 0
-
-        for (f in rawFileNames) {
-            if (f.isBlank()) {
-                legacyCount = dao.getWordCountByFileName("")
-            } else {
-                fileNames.add(f)
-            }
-        }
-        if (legacyCount > 0) {
-            fileNames.add(0, "历史自造词/未命名词库")
-        }
+        // 只展示真正导入的细胞词库 / 文本词库。
+        // fileName == "" 的是自造词与自动学习词，不是"导入的词库"，不该在这里冒充一个词库卡片。
+        val fileNames = dao.getAllFileNames().filter { it.isNotBlank() }
 
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
 
@@ -209,7 +198,7 @@ class ImportedDictsFragment : CsPreferenceFragment() {
                     )
                 } else {
                     for (fileName in fileNames) {
-                        val dbQueryName = if (fileName == "历史自造词/未命名词库") "" else fileName
+                        val dbQueryName = fileName
                         val count = dao.getWordCountByFileName(dbQueryName)
                         val samples = dao.getSampleWordsByFileName(dbQueryName)
 
