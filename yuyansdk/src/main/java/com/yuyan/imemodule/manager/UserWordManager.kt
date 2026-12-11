@@ -1,18 +1,14 @@
 package com.yuyan.imemodule.manager
 
-import com.yuyan.imemodule.application.CustomConstant
-import com.yuyan.imemodule.database.DataBaseKT
-import com.yuyan.imemodule.database.entry.UserWord
 import com.yuyan.imemodule.libs.pinyin4j.PinyinHelper
 import com.yuyan.imemodule.libs.pinyin4j.format.HanyuPinyinCaseType
 import com.yuyan.imemodule.libs.pinyin4j.format.HanyuPinyinOutputFormat
 import com.yuyan.imemodule.libs.pinyin4j.format.HanyuPinyinToneType
 import com.yuyan.imemodule.libs.pinyin4j.format.HanyuPinyinVCharType
-import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
-import java.io.File
 
 /**
- * 用户自造词管理器：管理自造词词库、自动拼音转换与 Rime custom_phrase.txt 文件同步
+ * 词库拼音工具：拼音生成、T9 编码与导入词库缓存刷新。
+ * 用户自造词由 Rime 引擎 userdb 负责，常用语由引擎原生短语库负责，这里不再写 custom_phrase.txt。
  */
 object UserWordManager {
 
@@ -63,76 +59,12 @@ object UserWordManager {
     }
 
     /**
-     * 将个性化短语与纯自造词导出/同步到 Rime custom_phrase.txt 文件
-     * 解耦说明：
-     * 1. custom_phrase.txt 恢复本质，仅保存【个性化短语】(PhraseDao) 与用户手的【自造词】(fileName == "")。
-     * 2. 细胞词库 (搜狗.scel / QQ.qcel / 百度.bdict) 保持在 SQLite 数据库中由 CustomEngine 高速索引出词，
-     *    不刷入 custom_phrase.txt，实现与 Xime 架构一致的解耦、轻量与零权重污染！
+     * 导入词库变更后刷新候选缓存。
+     *
+     * 说明：自造词与词频已交回 Rime 引擎 userdb，常用语已迁到引擎原生 yuyan_phrases.txt，
+     * 这里不再生成 custom_phrase.txt（该文件原本也没有被 schema 加载，属于死代码）。
      */
     fun syncCustomPhraseFile(reloadSchema: Boolean = false) {
-        try {
-            com.yuyan.inputmethod.CustomEngine.clearCache()
-            val dir = File(CustomConstant.RIME_DICT_PATH)
-            if (!dir.exists()) dir.mkdirs()
-
-            val userWords = DataBaseKT.instance.userWordDao().getAll().filter { it.fileName.isBlank() }
-            val customPhrases = DataBaseKT.instance.phraseDao().getAll()
-
-            val customPhraseFile = File(dir, "custom_phrase.txt")
-            customPhraseFile.bufferedWriter().use { writer ->
-                writer.write("# Rime Custom Phrase / 个性化短语与纯自造词\n")
-                for (cp in customPhrases) {
-                    val code = when {
-                        cp.t9.isNotEmpty() -> cp.t9
-                        cp.lx17.isNotEmpty() -> cp.lx17
-                        else -> cp.qwerty
-                    }
-                    if (code.isNotBlank() && cp.content.isNotBlank()) {
-                        writer.write("${cp.content}\t${code.lowercase()}\t1000\n")
-                    }
-                }
-                for (uw in userWords) {
-                    val formattedPinyin = formatPinyinWithSpaces(uw.pinyin, uw.word)
-                    writer.write("${uw.word}\t${formattedPinyin}\t${uw.frequency}\n")
-                }
-            }
-
-            if (reloadSchema) {
-                com.yuyan.inputmethod.RimeEngine.selectSchema(com.yuyan.inputmethod.RimeEngine.getCurrentRimeSchema())
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    /**
-     * 从 Rime 磁盘 custom_phrase.txt 中反向导入自造词至数据库（如果存在）
-     */
-    fun importFromCustomPhraseFile() {
-        ThreadPoolUtils.executeSingleton {
-            try {
-                val customPhraseFile = File(CustomConstant.RIME_DICT_PATH, "custom_phrase.txt")
-                if (!customPhraseFile.exists()) return@executeSingleton
-                val lines = customPhraseFile.readLines()
-                val dao = DataBaseKT.instance.userWordDao()
-                for (line in lines) {
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("#") || trimmed.isBlank()) continue
-                    val parts = trimmed.split("\t")
-                    if (parts.isNotEmpty()) {
-                        val word = parts[0].trim()
-                        if (word.isNotEmpty() && dao.queryByWord(word) == null) {
-                            val py = parts.getOrNull(1)?.trim()?.ifEmpty { autoGeneratePinyin(word) } ?: autoGeneratePinyin(word)
-                            val freq = parts.getOrNull(2)?.trim()?.toIntOrNull() ?: 100
-                            val head = runCatching { PinyinHelper.getPinYinHeadChar(word).lowercase() }.getOrDefault("")
-                            val t9 = wordToT9Key(py)
-                            dao.insert(UserWord(word = word, pinyin = py, pinyinHead = head, t9 = t9, frequency = freq))
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
+        com.yuyan.inputmethod.CustomEngine.clearCache()
     }
 }

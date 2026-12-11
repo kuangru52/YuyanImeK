@@ -144,6 +144,40 @@ class Rime(fullCheck: Boolean) {
             return isYuyanUserDictCandidate(index)
         }
 
+        /** 选中第 index 个拼音分段（点音节选字），由引擎自己完成，不改动按键串 */
+        @JvmStatic
+        fun selectPinyin(index: Int): Boolean {
+            return selectRimePinyin(index).also {
+                updateContext()
+            }
+        }
+
+        /** 引擎给出的拼音分段列表，供候选栏上方的拼音选择条展示 */
+        fun pinyins(): Array<String> {
+            val result = getRimePinyins()
+            return if (result.isEmpty()) emptyArray() else result.split("\n").toTypedArray()
+        }
+
+        /**
+         * 扫描文本尾部算式并求值：返回 "1" 表示没有算式，"2" 表示窗口不够，
+         * "1\n<候选>" 表示算式候选（首行后每行一个）。
+         */
+        fun getExpressionCandidates(text: String, window: Int): String {
+            return getYuyanExpressionCandidates(text, window)
+        }
+
+        /** 常用语（yuyan_phrases.txt）三端共用的原生存储 */
+        fun getPhrases(): String = getYuyanPhrases()
+
+        fun derivePhraseCode(content: String): String = deriveYuyanPhraseCode(content)
+
+        fun addPhrase(codes: String, content: String, keep: Boolean): Boolean =
+            addYuyanPhrase(codes, content, keep)
+
+        fun removePhrase(content: String): Boolean = removeYuyanPhrase(content)
+
+        fun clearPhrases(): Boolean = clearYuyanPhrases()
+
         @JvmStatic
         external fun startupRime(context: Context, sharedDir: String, userDir: String, fullCheck: Boolean, )
 
@@ -197,6 +231,33 @@ class Rime(fullCheck: Boolean) {
 
         @JvmStatic
         external fun isYuyanUserDictCandidate(index: Int): Boolean
+
+        @JvmStatic
+        external fun selectRimePinyin(index: Int): Boolean
+
+        @JvmStatic
+        external fun getRimePinyins(): String
+
+        @JvmStatic
+        external fun getYuyanExpressionCandidates(text: String, window: Int): String
+
+        @JvmStatic
+        external fun getYuyanPhrases(): String
+
+        @JvmStatic
+        external fun deriveYuyanPhraseCode(content: String): String
+
+        @JvmStatic
+        external fun addYuyanPhrase(codes: String, content: String, keep: Boolean): Boolean
+
+        @JvmStatic
+        external fun removeYuyanPhrase(content: String): Boolean
+
+        @JvmStatic
+        external fun clearYuyanPhrases(): Boolean
+
+        @JvmStatic
+        external fun setYuyanPrivacyMode(enabled: Boolean)
 
         /** 供 Rime native 通知回调调用；只做非阻塞分发。 */
         @JvmStatic

@@ -191,19 +191,8 @@ abstract class DataBaseKT : RoomDatabase() {
             }
         }
 
-        private fun initPhrasesDb() {  // 初始化常用语数据 (QuickPhrase)
+        private fun initPhrasesDb() {  // 初始化功能菜单 (常用语已改由引擎短语库保存，这里不再预置示例短语)
             runCatching {
-                val presetContents = listOf(
-                    "我的电话是__，常联系。",
-                    "抱歉，我现在不方便接电话，稍后联系。",
-                    "我正在开会，有急事请发短信。",
-                    "我很快就到，请稍微等一会儿。",
-                    "麻烦放驿站，谢谢。"
-                )
-                if (instance.quickPhraseDao().getAll().isEmpty()) {
-                    val presets = presetContents.map { QuickPhrase(it) }
-                    instance.quickPhraseDao().insertAll(presets)
-                }
                 if (instance.skbFunDao().getAllMenu().isEmpty()) {
                     val skbFuns = listOf(
                         SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 1, position = 0),

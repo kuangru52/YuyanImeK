@@ -12,8 +12,6 @@ import androidx.core.view.setPadding
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.database.DataBaseKT
-import com.yuyan.imemodule.database.entry.Phrase
 import com.yuyan.imemodule.libs.pinyin4j.PinyinHelper
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.keyboard.KeyboardManager
@@ -89,16 +87,21 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
     fun addPhrasesHandle() {
         val content = mEtPhrases.text.toString().trim()
         if(content.isNotBlank()) {
-            val quickPhrase = com.yuyan.imemodule.database.entry.QuickPhrase(content = content)
-            DataBaseKT.instance.quickPhraseDao().insert(quickPhrase)
+            val code = mEtPhrasesQuickCode.text.toString().trim()
+                .ifBlank { PinyinHelper.getPinYinHeadChar(content.take(4)).lowercase() }
+            if (code.isNotBlank()) {
+                com.yuyan.inputmethod.PhraseStore.add(listOf(code.lowercase()), content)
+            }
             KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
         }
     }
 
-    fun setExtraData(extra: com.yuyan.imemodule.database.entry.QuickPhrase) {
+    fun setExtraData(extra: com.yuyan.inputmethod.PhraseStore.Entry) {
         val content = extra.content
         mEtPhrases.setText(content)
         mEtPhrases.setSelection(content.length)
+        mEtPhrasesQuickCode.setText(extra.displayCodes)
+        mEtPhrasesQuickCode.setSelection(extra.displayCodes.length)
     }
 
     fun commitText(text:String) {

@@ -93,6 +93,9 @@ class AboutFragment : PreferenceFragmentCompat() {
                 addPreference("K版源代码", getString(R.string.github_repo)) {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CustomConstant.YUYAN_IME_REPO)))
                 }
+                // 与原版一致：把构建哈希和构建时间直接摊在版本信息里，方便反馈问题时对齐版本
+                addPreference("构建哈希", BuildConfig.AppCommitHead)
+                addPreference("构建时间", BuildConfig.AppBuildTime)
                 addPreference(R.string.feedback, "反馈建议与社区互动") {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CustomConstant.FEEDBACK_TXC_REPO)))
                 }

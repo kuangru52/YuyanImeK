@@ -26,6 +26,12 @@ interface UserWordDao : BaseDao<UserWord> {
     @Query("SELECT * FROM user_word WHERE isEnabled = 1 AND (LOWER(REPLACE(pinyin, ' ', '')) = LOWER(:py) OR LOWER(pinyinHead) = LOWER(:py) OR t9 = :py OR word = :py) ORDER BY frequency DESC, time DESC")
     fun queryExact(py: String): List<UserWord>
 
+    @Query("SELECT * FROM user_word WHERE isEnabled = 1 AND fileName != '' AND (schema = '全部方案' OR schema LIKE '%' || :layoutName || '%') AND (LOWER(REPLACE(pinyin, ' ', '')) = LOWER(:py) OR LOWER(REPLACE(pinyin, ' ', '')) LIKE LOWER(:py) || '%' OR LOWER(pinyinHead) = LOWER(:py) OR LOWER(pinyinHead) LIKE LOWER(:py) || '%' OR t9 = :py OR word = :py) ORDER BY frequency DESC, time DESC")
+    fun queryImportedByLayout(py: String, layoutName: String): List<UserWord>
+
+    @Query("SELECT * FROM user_word WHERE isEnabled = 1 AND fileName != '' AND (schema = '全部方案' OR schema LIKE '%' || :layoutName || '%') AND (LOWER(REPLACE(pinyin, ' ', '')) = LOWER(:py) OR LOWER(pinyinHead) = LOWER(:py) OR t9 = :py OR word = :py) ORDER BY frequency DESC, time DESC")
+    fun queryImportedExactByLayout(py: String, layoutName: String): List<UserWord>
+
     @Query("DELETE FROM user_word WHERE id = :id")
     fun deleteById(id: Long)
 

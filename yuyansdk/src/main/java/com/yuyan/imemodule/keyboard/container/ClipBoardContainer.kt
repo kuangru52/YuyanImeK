@@ -160,7 +160,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                             if (itemMode == SkbMenuMode.ClipBoard) {
                                 DataBaseKT.instance.clipboardDao().deleteByContent(content)
                             } else {
-                                DataBaseKT.instance.quickPhraseDao().deleteByContent(content)
+                                com.yuyan.inputmethod.PhraseStore.remove(content)
                             }
                         }
                     }
@@ -250,7 +250,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         val copyContents = if (itemMode == SkbMenuMode.ClipBoard) {
             DataBaseKT.instance.clipboardDao().getAll().toMutableList()
         } else {
-            DataBaseKT.instance.quickPhraseDao().getAll().map { line -> Clipboard(line.content) }.toMutableList()
+            com.yuyan.inputmethod.PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()
         }
         val manager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
         mRVSymbolsView.layoutManager = manager
@@ -311,9 +311,9 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             } else {
                 val content = copyContents[position].content
                 if (menuBridge.position == 0) {
-                    inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, DataBaseKT.instance.quickPhraseDao().queryByContent(content))
+                    inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases, com.yuyan.inputmethod.PhraseStore.list().firstOrNull { it.content == content })
                 } else if (menuBridge.position == 1) {
-                    DataBaseKT.instance.quickPhraseDao().deleteByContent(content)
+                    com.yuyan.inputmethod.PhraseStore.remove(content)
                     showClipBoardView(SkbMenuMode.Phrases)
                 }
             }

@@ -3,30 +3,35 @@ package com.yuyan.inputmethod
 import android.view.KeyEvent
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
-import com.yuyan.imemodule.manager.AutoUserWordManager
-import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
-import com.yuyan.imemodule.utils.StringUtils
 import com.yuyan.imemodule.utils.getEffectiveUnicodeChar
 import com.yuyan.inputmethod.core.CandidateListItem
 import com.yuyan.inputmethod.core.Rime
 import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
-import com.yuyan.inputmethod.util.LX17PinYinUtils
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
 
 object RimeEngine {
     private val keyRecordStack = KeyRecordStack()
-    private var pinyins: Array<String> = emptyArray() // 候选词界面的候选拼音列表
     var showCandidates: List<CandidateListItem> = emptyList() // 所有待展示的候选词
     var showComposition: String = "" // 候选词上方展示的拼音
     var preCommitText: String = "" // 待提交的文字
-    var customPhraseSize: Int = 0 // 自定义引擎候选词长度
+    var customPhraseSize: Int = 0 // 导入词库候选词长度（只有导入词库会占前缀，引擎候选紧随其后）
     const val MASK_CASE_LOWER = 0
+    /** 算式扫描的初始窗口与最大窗口 */
+    const val EXPRESSION_INITIAL_WINDOW = 64
+    const val EXPRESSION_MAX_WINDOW = 4096
     private var charCase = 0x0000
+
+    /** 引擎算式扫描结果 */
+    sealed interface ExpressionResponse {
+        data object None : ExpressionResponse
+        data object NeedMore : ExpressionResponse
+        class Candidates(val values: List<String>) : ExpressionResponse
+    }
     fun init() {
         Rime.getInstance(false)
     }
@@ -50,7 +55,6 @@ object RimeEngine {
     }
 
     fun onNormalKey(event: KeyEvent) {
-        AutoUserWordManager.confirmPendingUserWord()
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
             else event.getEffectiveUnicodeChar()
@@ -60,7 +64,6 @@ object RimeEngine {
     }
 
     fun onDeleteKey() {
-        AutoUserWordManager.onBackspacePressed()
         keyRecordStack.processDelAction()
         updateCandidatesOrCommitText()
     }
@@ -111,13 +114,13 @@ object RimeEngine {
     }
 
     fun selectPinyin(index: Int) {
-        val pinyinKey = keyRecordStack.pushPinyinSelectAction(pinyins[index]) ?: return
-        Rime.replaceKey(pinyinKey.posInInput, pinyinKey.t9Keys().length, pinyinKey.pinyin())
+        if (index !in 0 until pinyinsCount()) return
+        // 交给引擎自己按音节选择，不再用 replaceKey 重打一遍
+        Rime.selectPinyin(index)
         updateCandidatesOrCommitText()
     }
 
     fun predictAssociationWords(text: String) {
-        pinyins = emptyArray()
         val assocMode = AppPrefs.getInstance().input.chinesePredictionMode.getValue()
         if (assocMode == com.yuyan.imemodule.prefs.behavior.ChineseAssociationMode.DISABLED) {
             showCandidates = emptyList()
@@ -126,7 +129,7 @@ object RimeEngine {
         }
 
         // 若输入以空格结束或为空，绝对不强行弹逗号句号或联想词
-        if (text.endsWith(" ") || text.endsWith(" ") || text.endsWith("\t") || text.isBlank()) {
+        if (text.endsWith(" ") || text.endsWith("\t") || text.isBlank()) {
             showCandidates = emptyList()
             showComposition = ""
             return
@@ -150,15 +153,8 @@ object RimeEngine {
                 words
             }
 
-            val customAssociations = CustomEngine.predictAssociationWordsChinese(text)
-
-            showCandidates = buildList {
-                val firstFive = filteredRimeWords.take(5)
-                addAll(firstFive.map { CandidateListItem("", it) })
-                addAll(customAssociations.map { CandidateListItem("", it) })
-                val remaining = filteredRimeWords.drop(5)
-                addAll(remaining.map { CandidateListItem("", it) })
-            }.distinctBy { it.text }
+            // 联想词全部来自引擎（原版行为），不再自行插入标点/日期建议
+            showCandidates = filteredRimeWords.map { CandidateListItem("", it) }.distinctBy { it.text }
             showComposition = ""
         } else {
             showCandidates = emptyList()
@@ -168,11 +164,10 @@ object RimeEngine {
 
     fun selectAssociation(index: Int) {
         val assocMode = AppPrefs.getInstance().input.chinesePredictionMode.getValue()
-        val indexReal = index - customPhraseSize
-        Rime.chooseAssociate(indexReal)
+        Rime.chooseAssociate(index)
         updateCandidatesOrCommitText()
-        preCommitText = showCandidates.getOrNull(indexReal)?.text?:""
-        
+        preCommitText = showCandidates.getOrNull(index)?.text ?: ""
+
         // 如果是【单次联想】模式：在选中1次联想词上屏后，自动停止第二轮连续联想！
         if (assocMode == com.yuyan.imemodule.prefs.behavior.ChineseAssociationMode.SINGLE_WORD) {
             com.yuyan.imemodule.service.DictDecoder.isAssociate = false
@@ -182,7 +177,7 @@ object RimeEngine {
 
     /**
      * 原版逻辑：判断候选栏里某个位置的词是否来自 Rime 用户词典（自造词 / 自动学习词）。
-     * 候选栏前 customPhraseSize 个是我们自定义引擎（个性化短语、学习词）给的候选，不属于 Rime 用户词典。
+     * 候选栏前 customPhraseSize 个是导入词库候选，不属于 Rime 用户词典。
      */
     fun isRimeUserDictCandidate(position: Int): Boolean {
         val rimeIndex = rimeCandidateIndex(position) ?: return false
@@ -201,7 +196,7 @@ object RimeEngine {
         return deleted
     }
 
-    /** 候选栏位置 → Rime 引擎候选下标；属于自定义短语前缀时返回 null */
+    /** 候选栏位置 → Rime 引擎候选下标；属于导入词库候选前缀时返回 null */
     private fun rimeCandidateIndex(position: Int): Int? {
         if (position !in showCandidates.indices) return null
         if (position < customPhraseSize) return null
@@ -210,7 +205,6 @@ object RimeEngine {
 
     fun reset() {
         showCandidates = emptyList()
-        pinyins = emptyArray()
         showComposition = ""
         preCommitText = ""
         keyRecordStack.clear()
@@ -254,19 +248,14 @@ object RimeEngine {
         val compositionText = Rime.compositionText
         showCandidates = when {
             compositionText.isNotBlank() -> {
-                val phrase = CustomEngine.processPhrase(compositionText)
-                if(InputModeSwitcher.isEnglish && StringUtils.isLetter(compositionText) &&
-                    !compositionText.equals(candidates.firstOrNull()?.text, ignoreCase = true) ){
-                    phrase.add(0, compositionText)
-                }
-                val firstRime = candidates.firstOrNull()
-                val customItems = phrase.map { content -> CandidateListItem("📋", content) }.toMutableList()
-                if (firstRime != null && firstRime.text.length == 1 && customItems.isNotEmpty() && customItems[0].text.length > 1) {
-                    customPhraseSize = customItems.size
-                    mutableListOf(firstRime).plus(customItems).plus(candidates.drop(1))
+                // 只有"导入词库"这一层还由我们自己注入，自造词/常用语/日期都由引擎直接给候选
+                val imported = CustomEngine.processImportedWords(compositionText)
+                if (imported.isNotEmpty()) {
+                    val importedItems = imported.map { content -> CandidateListItem("📋", content) }
+                    customPhraseSize = importedItems.size
+                    importedItems.plus(candidates)
                 } else {
-                    customPhraseSize = phrase.size
-                    customItems.plus(candidates)
+                    candidates
                 }
             }
             else -> candidates
@@ -292,36 +281,19 @@ object RimeEngine {
                 composition = composition.lowercase()
             }
         }
-        val rimeSchema = Rime.getCurrentRimeSchema()
-        val unselectedT9Keys = keyRecordStack.getUnselectedT9Keys()
-        pinyins = when {
-            rimeSchema == CustomConstant.SCHEMA_ZH_T9 -> {
-                val inputSeq = unselectedT9Keys.ifEmpty {
-                    Regex("[A-Z]+").find(compositionText.replace("'", ""))?.value ?: ""
-                }
-                T9PinYinUtils.t9KeyToPinyin(inputSeq)
-            }
-            rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 -> {
-                val inputSeq = unselectedT9Keys.ifEmpty {
-                    Regex("[a-zA-Z]+").find(compositionText.replace("'", ""))?.value?.uppercase() ?: ""
-                }
-                LX17PinYinUtils.lx17KeyToPinyin(inputSeq)
-            }
-            else -> {
-                emptyArray()
-            }
-        }
         showComposition = composition
         preCommitText = ""
         return null
     }
 
     /**
-     * 拿到候选词拼音组合
+     * 拿到候选词拼音组合（拼音分段由引擎给出）
      */
     fun getPrefixs(): Array<String> {
-        return pinyins
+        return runCatching { Rime.pinyins() }.getOrDefault(emptyArray())
     }
+
+    private fun pinyinsCount(): Int = getPrefixs().size
 
     val uncommittedComposition: String
         get() {
@@ -368,5 +340,24 @@ object RimeEngine {
     fun setCharCase(charCase: Int) {
         this.charCase = charCase
     }
+
+    /**
+     * 扫描 [text] 尾部算式并求值，[window] 为调用方取到的文本窗口大小。
+     */
+    fun getExpressionCandidates(text: String, window: Int): ExpressionResponse {
+        val raw = runCatching { Rime.getExpressionCandidates(text, window) }.getOrDefault("1")
+        return when {
+            raw.startsWith("1\n") -> ExpressionResponse.Candidates(
+                raw.substring(2).lineSequence().filter { it.isNotEmpty() }.toList()
+            )
+            raw == "2" -> ExpressionResponse.NeedMore
+            else -> ExpressionResponse.None
+        }
+    }
+
+    /** 窗口按 4 倍扩大，超过上限返回 null */
+    fun nextExpressionWindow(window: Int): Int? =
+        if (window >= EXPRESSION_MAX_WINDOW) null
+        else (window * 4).coerceAtMost(EXPRESSION_MAX_WINDOW)
 
 }

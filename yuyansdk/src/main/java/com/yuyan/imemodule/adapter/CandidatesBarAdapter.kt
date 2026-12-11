@@ -14,9 +14,6 @@ import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.database.DataBaseKT
-import com.yuyan.imemodule.manager.AutoUserWordManager
-import com.yuyan.imemodule.manager.UserWordManager
 import com.yuyan.imemodule.service.DictDecoder
 import com.yuyan.imemodule.service.UserDictCandidateDeleter
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
@@ -137,36 +134,20 @@ class CandidatesBarAdapter(context: Context?) :
     /** 可删除词的来源 */
     private enum class DeletableSource {
         /** Rime 用户词典里的词（自造词 / 自动学习词），走引擎精确删除 */
-        RIME_USER_DICT,
-
-        /** 我们自己词库里的词（个性化短语、学习词），直接删这行记录 */
-        OWN_WORD_BANK
+        RIME_USER_DICT
     }
 
     /**
-     * 判定这条候选能不能删、该从哪儿删。
+     * 判定这条候选能不能删。
      *
-     * 原版做法：问引擎"这条候选是不是用户词典里的词"，是才允许删，否则提示不可删。
-     * 我们额外还有一份自己的词库（个性化短语 / 学习词），同样的词也都算"用户自造"，允许真删。
+     * 与原版一致：只有引擎自己认定"来自用户词典"的候选才允许删，系统词库/导入词库一律提示不可删。
      */
     private fun resolveDeletableSource(position: Int, word: String): DeletableSource? {
         val rimeIndex = DictDecoder.indexInRimeCandidates(position)
         if (rimeIndex >= 0 && RimeEngine.isRimeUserDictCandidate(rimeIndex)) {
             return DeletableSource.RIME_USER_DICT
         }
-        if (existsInOwnWordBank(word)) {
-            return DeletableSource.OWN_WORD_BANK
-        }
         return null
-    }
-
-    private fun existsInOwnWordBank(word: String): Boolean = try {
-        val hasUserWord = DataBaseKT.instance.userWordDao().queryByWord(word) != null
-        val hasPhrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) != null }.getOrDefault(false)
-        hasUserWord || hasPhrase
-    } catch (e: Throwable) {
-        e.printStackTrace()
-        false
     }
 
     /**
@@ -195,10 +176,7 @@ class CandidatesBarAdapter(context: Context?) :
             val cleanWord = rawWord.trim()
             if (cleanWord.isEmpty()) return
 
-            // 0. 先把还在防抖队列里的待落盘自造词确认掉，否则它会在几秒后又被写回数据库
-            AutoUserWordManager.confirmPendingUserWordSync()
-
-            // 1. 原版路径：让引擎精确删掉这一条用户词典记录（只删这一条，系统词库和其它学习词不动）
+            // 原版路径：让引擎精确删掉这一条用户词典记录（只删这一条，系统词库和其它学习词不动）
             if (source == DeletableSource.RIME_USER_DICT) {
                 val rimeIndex = RimeEngine.showCandidates.indexOfFirst { it.text == cleanWord }
                 if (rimeIndex >= 0) {
@@ -206,13 +184,7 @@ class CandidatesBarAdapter(context: Context?) :
                 }
             }
 
-            // 2. 我们自己的词库：同样直接删行，不写任何屏蔽名单
-            DataBaseKT.instance.userWordDao().deleteByWord(cleanWord)
-            runCatching { DataBaseKT.instance.phraseDao().deleteByContent(cleanWord) }
-
-            // 3. 清缓存并原地刷新候选栏（不新建窗口、不重载 Schema，键盘保持展开）
-            CustomEngine.clearCache()
-            UserWordManager.syncCustomPhraseFile(reloadSchema = false)
+            // 清缓存并原地刷新候选栏（不新建窗口、不重载 Schema，键盘保持展开）
             DictDecoder.updateDecodingCandidate()
 
             appContext?.let {

@@ -17,8 +17,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.yuyan.imemodule.R
-import com.yuyan.imemodule.database.DataBaseKT
-import com.yuyan.imemodule.database.entry.Phrase
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.ui.fragment.base.CsPreferenceFragment
 import com.yuyan.imemodule.utils.CardPreferenceStyler
@@ -26,6 +24,7 @@ import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.view.widget.KeyCaptureEditText
+import com.yuyan.inputmethod.PhraseStore
 import splitties.dimensions.dp
 
 class PhrasesListFragment : CsPreferenceFragment() {
@@ -83,8 +82,8 @@ class PhrasesListFragment : CsPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val ctx = requireContext()
-        val phraseDao = DataBaseKT.instance.phraseDao()
-        val phrases = phraseDao.getAll()
+        // 常用语统一存在引擎原生短语库（yuyan_phrases.txt），与原版三端共用同一份数据
+        val phrases = runCatching { PhraseStore.list() }.getOrDefault(emptyList())
 
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
 
@@ -100,11 +99,7 @@ class PhrasesListFragment : CsPreferenceFragment() {
                     )
                 } else {
                     for (phrase in phrases) {
-                        val modeLabel = when {
-                            phrase.t9.isNotEmpty() -> "[中文9键] 键码: ${phrase.t9}"
-                            phrase.lx17.isNotEmpty() -> "[乱序17] 键码: ${phrase.lx17}"
-                            else -> "[拼音全键] 键码: ${phrase.qwerty}"
-                        }
+                        val modeLabel = if (phrase.codes.isEmpty()) "未设编码" else "键码: ${phrase.displayCodes}"
 
                         addPreference(
                             phrase.content,
@@ -121,7 +116,7 @@ class PhrasesListFragment : CsPreferenceFragment() {
         }
     }
 
-    private fun showEditOrDeleteDialog(phrase: Phrase) {
+    private fun showEditOrDeleteDialog(phrase: PhraseStore.Entry) {
         val context = requireContext()
         val options = arrayOf("✏️ 编辑短语", "🗑️ 删除短语")
 
@@ -131,9 +126,12 @@ class PhrasesListFragment : CsPreferenceFragment() {
                 when (which) {
                     0 -> showAddPhraseDialog(phrase)
                     1 -> {
-                        DataBaseKT.instance.phraseDao().deleteByContent(phrase.content)
-                        com.yuyan.inputmethod.CustomEngine.clearCache()
-                        Toast.makeText(context, "已删除短语", Toast.LENGTH_SHORT).show()
+                        val removed = runCatching { PhraseStore.remove(phrase.content) }.getOrDefault(false)
+                        Toast.makeText(
+                            context,
+                            if (removed) "已删除短语" else "删除失败",
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onCreatePreferences(null, null)
                     }
                 }
@@ -144,7 +142,7 @@ class PhrasesListFragment : CsPreferenceFragment() {
         dialog.show()
     }
 
-    private fun showAddPhraseDialog(existingPhrase: Phrase? = null) {
+    private fun showAddPhraseDialog(existingPhrase: PhraseStore.Entry? = null) {
         val context = requireContext()
         val isDarkUi = DialogStyleUtils.isDarkUiMode(context)
 
@@ -200,12 +198,7 @@ class PhrasesListFragment : CsPreferenceFragment() {
                 setStroke(context.dp(1), strokeColor)
             }
             existingPhrase?.let {
-                val code = when {
-                    it.t9.isNotEmpty() -> it.t9
-                    it.lx17.isNotEmpty() -> it.lx17
-                    else -> it.qwerty
-                }
-                setText(code)
+                setText(it.displayCodes)
             }
         }
 
@@ -259,42 +252,16 @@ class PhrasesListFragment : CsPreferenceFragment() {
                 }
 
                 existingPhrase?.let {
-                    DataBaseKT.instance.phraseDao().deleteByContent(it.content)
+                    runCatching { PhraseStore.remove(it.content) }
                 }
 
-                val t9Code: String
-                val qwertyCode: String
-                val lx17Code: String
-
-                when (currentLayout) {
-                    InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> {
-                        t9Code = quickCode
-                        qwertyCode = ""
-                        lx17Code = ""
-                    }
-                    InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> {
-                        t9Code = ""
-                        qwertyCode = ""
-                        lx17Code = quickCode.uppercase()
-                    }
-                    else -> {
-                        t9Code = ""
-                        qwertyCode = quickCode.lowercase()
-                        lx17Code = ""
-                    }
+                val saved = runCatching { PhraseStore.add(listOf(quickCode.lowercase()), content) }.getOrDefault(false)
+                if (saved) {
+                    Toast.makeText(context, "保存成功", Toast.LENGTH_SHORT).show()
+                    onCreatePreferences(null, null)
+                } else {
+                    Toast.makeText(context, "保存失败", Toast.LENGTH_SHORT).show()
                 }
-
-                val phrase = Phrase(
-                    content = content,
-                    t9 = t9Code,
-                    qwerty = qwertyCode,
-                    lx17 = lx17Code
-                )
-
-                DataBaseKT.instance.phraseDao().insert(phrase)
-                com.yuyan.inputmethod.CustomEngine.clearCache()
-                Toast.makeText(context, "保存成功", Toast.LENGTH_SHORT).show()
-                onCreatePreferences(null, null)
             }
             .create()
 

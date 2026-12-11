@@ -1,7 +1,6 @@
 package com.yuyan.imemodule.service
 
 import androidx.lifecycle.MutableLiveData
-import com.yuyan.imemodule.manager.AutoUserWordManager
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.ChineseCharFilterMode
@@ -306,11 +305,6 @@ object DictDecoder {
                     sessionCommittedText += incrementalCommit
                 }
                 candidate = incrementalCommit
-
-                // 智能暂存自造词（若紧跟按退格键将自动撤销保存）
-                if (clickedText.isNotBlank()) {
-                    AutoUserWordManager.onWordCommitted(clickedText, RimeEngine.showComposition)
-                }
 
                 if (newCandidates.isNotEmpty()) {
                     updateDecodingCandidate()

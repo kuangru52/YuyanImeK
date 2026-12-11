@@ -1398,7 +1398,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
 
-    fun onSettingsMenuClick(skbMenuMode: SkbMenuMode, extra: com.yuyan.imemodule.database.entry.QuickPhrase? = null) {
+    fun onSettingsMenuClick(skbMenuMode: SkbMenuMode, extra: com.yuyan.inputmethod.PhraseStore.Entry? = null) {
         if (skbMenuMode == SkbMenuMode.SwitchIME) {
             InputMethodUtil.showPicker()
             return
@@ -1410,7 +1410,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             imeGlassBlurWindow?.dispose()
             imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
             if (extra != null) {
-                DataBaseKT.instance.quickPhraseDao().deleteByContent(extra.content)
+                com.yuyan.inputmethod.PhraseStore.remove(extra.content)
                 mAddPhrasesLayout.setExtraData(extra)
             } else {
                 mAddPhrasesLayout.clearPhrasesContent()
@@ -1675,6 +1675,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onWindowHidden() {
+        expressionToken++
         if (isAddPhrases) {
             isAddPhrases = false
             mAddPhrasesLayout.addPhrasesHandle()
@@ -1721,8 +1722,29 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private var selStart = 0
     private var selEnd = 0
+    private var expressionToken = 0 // 公式扩窗的请求序号，产生新选区后旧回调作废
+
+    /**
+     * 从窗口尾部取算式：表达式顶到窗口左边界就扩大窗口再取一次
+     */
+    private fun requestExpressionCandidates(window: Int) {
+        val token = expressionToken
+        val textBeforeCursor = service.getTextBeforeCursor(window)
+        if (textBeforeCursor.isEmpty()) return
+        if (token != expressionToken) return // 选区已变化，丢弃过期结果
+        when (val response = com.yuyan.inputmethod.RimeEngine.getExpressionCandidates(textBeforeCursor, window)) {
+            is com.yuyan.inputmethod.RimeEngine.ExpressionResponse.Candidates ->
+                showSymbols(response.values.toTypedArray())
+            com.yuyan.inputmethod.RimeEngine.ExpressionResponse.None -> resetCandidateWindow()
+            com.yuyan.inputmethod.RimeEngine.ExpressionResponse.NeedMore -> {
+                val next = com.yuyan.inputmethod.RimeEngine.nextExpressionWindow(window)
+                if (next == null) resetCandidateWindow() else requestExpressionCandidates(next)
+            }
+        }
+    }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesEnd: Int) {
+        expressionToken++
         if (isCursorSwiping || isInternalOperation) {
             isInternalOperation = false
             return
@@ -1742,18 +1764,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (oldSelStart == newSelStart) return
         when {
             InputModeSwitcher.isNumberSkb -> {
-                val textBeforeCursor = service.getTextBeforeCursor(500)
-                if (textBeforeCursor.isBlank()) {
-                    resetCandidateWindow()
-                } else {
-                    val expr = CustomEngine.parseExpressionAtEnd(textBeforeCursor)
-                    val result = CustomEngine.expressionCalculator(textBeforeCursor, expr)
-                    if (result.isNotEmpty()) {
-                        showSymbols(result)
-                    } else {
-                        resetCandidateWindow()
-                    }
-                }
+                requestExpressionCandidates(com.yuyan.inputmethod.RimeEngine.EXPRESSION_INITIAL_WINDOW)
             }
             chinesePredictionMode != ChineseAssociationMode.DISABLED && InputModeSwitcher.isChinese -> {
                 if (KeyboardManager.instance.currentContainer is com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
