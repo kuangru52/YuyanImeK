@@ -1,6 +1,7 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -71,8 +72,10 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
     class SymbolHolder(view: View) : RecyclerView.ViewHolder(view) {
         var entranceIconImageView: ImageView? = null
+        var deleteBadge: ImageView? = null
         init {
             entranceIconImageView = itemView.findViewById(R.id.candidates_menu_item)
+            deleteBadge = itemView.findViewById(R.id.candidates_menu_delete_badge)
         }
     }
 
@@ -96,11 +99,37 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
         val color = if (isSettingsMenuSelect(item)) activeTheme.toolbarActiveIconColor else activeTheme.toolbarTextColor
         holder.entranceIconImageView?.drawable?.mutate()?.setTint(color)
         holder.entranceIconImageView?.background = null
-        if (mOnItemClickListener != null) {
-            holder.itemView.setOnClickListener { v: View? ->
-                mOnItemClickListener!!.onItemClick(this, v, position)
+
+        val settingsContainer = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.SettingsContainer
+        val isCustomToolbarMode = settingsContainer != null && settingsContainer.isDragEnabled
+
+        if (isCustomToolbarMode) {
+            holder.deleteBadge?.visibility = View.VISIBLE
+            val badgeBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(android.graphics.Color.parseColor("#FF3B30")) // Red circle
+            }
+            holder.deleteBadge?.background = badgeBg
+            holder.deleteBadge?.drawable?.mutate()?.setTint(android.graphics.Color.WHITE) // White horizontal bar
+            val dp3 = (3 * holder.itemView.context.resources.displayMetrics.density).toInt()
+            holder.deleteBadge?.setPadding(dp3, dp3, dp3, dp3)
+
+            holder.itemView.setOnClickListener {
+                com.yuyan.imemodule.manager.SkbMenuOrderManager.removeBarMenu(item.skbMenuMode)
+                KeyboardManager.instance.currentContainer?.inputView?.updateCandidateBar()
+                settingsContainer.adapter?.notifyDataSetChanged()
+            }
+        } else {
+            holder.deleteBadge?.visibility = View.GONE
+            if (mOnItemClickListener != null) {
+                holder.itemView.setOnClickListener { v: View? ->
+                    mOnItemClickListener!!.onItemClick(this@CandidatesMenuAdapter, v, position)
+                }
+            } else {
+                holder.itemView.setOnClickListener(null)
             }
         }
+
         if (mOnItemLongClickListener != null) {
             holder.itemView.setOnLongClickListener { v: View? ->
                 mOnItemLongClickListener!!.onItemLongClick(this, v, position)

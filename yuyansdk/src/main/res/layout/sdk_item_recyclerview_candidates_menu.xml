@@ -1,10 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ImageView
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/candidates_menu_item"
-    android:theme="@style/Theme.AppTheme"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_marginStart="4dp"
-    android:layout_marginEnd="4dp"
-    android:gravity="center"/>
+    android:layout_height="match_parent"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:gravity="center">
+
+    <ImageView
+        android:id="@+id/candidates_menu_item"
+        android:theme="@style/Theme.AppTheme"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="center"
+        android:scaleType="fitCenter"/>
+
+    <ImageView
+        android:id="@+id/candidates_menu_delete_badge"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="2dp"
+        android:layout_marginTop="2dp"
+        android:src="@drawable/ic_menu_minus"
+        android:visibility="gone"/>
+
+</FrameLayout>

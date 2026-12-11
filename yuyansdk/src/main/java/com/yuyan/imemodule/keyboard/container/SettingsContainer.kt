@@ -37,7 +37,7 @@ import java.util.LinkedList
 class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(context, inputView) {
     private var mRVMenuLayout: RecyclerView? = null
     private var mTheme: Theme? = null
-    private var adapter:MenuAdapter? = null
+    var adapter:MenuAdapter? = null
     val funItems: MutableList<SkbFunItem> = LinkedList()   //键盘菜单对象
     init {
         initView(context)
@@ -62,12 +62,14 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     }
 
     var isSelectModeView = false
+    var isDragEnabled = false
 
     /**
      * 弹出键盘设置界面
      */
     fun showSettingsView() {
         isSelectModeView = false
+        isDragEnabled = false
         funItems.clear()
         for(item in DataBaseKT.instance.skbFunDao().getAllMenu()){
             val skbMenuMode = menuSkbFunsPreset[SkbMenuMode.decode(item.name)]
@@ -119,6 +121,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     }
 
     fun enableDragItem(enable: Boolean) {
+        isDragEnabled = enable
         if (enable) {
             val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
                 override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
@@ -177,6 +180,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
      */
     fun showSkbSelelctModeView() {
         isSelectModeView = true
+        isDragEnabled = false
         funItems.clear()
         funItems.add(
             SkbFunItem(
