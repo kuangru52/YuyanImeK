@@ -7,6 +7,7 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.emoji2.widget.EmojiTextView
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.R
@@ -122,7 +123,7 @@ class CandidatesBarAdapter(context: Context?) :
             val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
             val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
 
-            AlertDialog.Builder(view.context)
+            val dialog = AlertDialog.Builder(view.context)
                 .setTitle(R.string.user_dict_candidate_delete_title)
                 .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -145,7 +146,9 @@ class CandidatesBarAdapter(context: Context?) :
                         Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
                     }
                 }
-                .show()
+                .create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
+            dialog.show()
             true
         }
     }
