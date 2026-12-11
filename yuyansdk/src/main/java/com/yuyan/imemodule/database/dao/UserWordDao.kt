@@ -35,6 +35,10 @@ interface UserWordDao : BaseDao<UserWord> {
     @Query("SELECT * FROM user_word WHERE word = :word LIMIT 1")
     fun queryByWord(word: String): UserWord?
 
+    /** 用户再次确认使用自造词时提升词频，设置上限避免长期使用导致整数溢出。 */
+    @Query("UPDATE user_word SET frequency = MIN(frequency + 1, 1000000), time = :time WHERE word = :word AND fileName = ''")
+    fun increaseUserWordFrequency(word: String, time: Long)
+
     @Query("DELETE FROM user_word")
     fun deleteAll()
 

@@ -67,17 +67,22 @@ object AutoUserWordManager {
         ThreadPoolUtils.executeSingleton {
             try {
                 val dao = DataBaseKT.instance.userWordDao()
-                if (dao.queryByWord(word) == null) {
-                    val cleanPy = UserWordManager.formatPinyinWithSpaces(py, word)
-                    val head = runCatching { PinyinHelper.getPinYinHeadChar(word).lowercase() }.getOrDefault("")
-                    val t9 = UserWordManager.wordToT9Key(cleanPy)
-
-                    dao.insert(UserWord(word = word, pinyin = cleanPy, pinyinHead = head, t9 = t9, frequency = 100))
-
-                    // 防抖调度：打字停顿 3 秒后合并刷盘，避免每个字都重写大文本
-                    mainHandler.removeCallbacks(syncRunnable)
-                    mainHandler.postDelayed(syncRunnable, DEBOUNCE_DELAY_MS)
+                val existing = dao.queryByWord(word)
+                when {
+                    existing == null -> {
+                        val cleanPy = UserWordManager.formatPinyinWithSpaces(py, word)
+                        val head = runCatching { PinyinHelper.getPinYinHeadChar(word).lowercase() }.getOrDefault("")
+                        val t9 = UserWordManager.wordToT9Key(cleanPy)
+                        dao.insert(UserWord(word = word, pinyin = cleanPy, pinyinHead = head, t9 = t9, frequency = 100))
+                    }
+                    // 只调整用户自己学习的词，不污染导入词库的原始词频。
+                    existing.fileName.isBlank() -> dao.increaseUserWordFrequency(word, System.currentTimeMillis())
+                    else -> return@executeSingleton
                 }
+
+                // 新增或词频变化后统一防抖同步，避免每次提交都重写 custom_phrase.txt。
+                mainHandler.removeCallbacks(syncRunnable)
+                mainHandler.postDelayed(syncRunnable, DEBOUNCE_DELAY_MS)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

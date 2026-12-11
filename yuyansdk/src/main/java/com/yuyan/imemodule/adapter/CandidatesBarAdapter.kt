@@ -1,6 +1,7 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.app.AlertDialog
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -12,9 +13,13 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.database.DataBaseKT
+import com.yuyan.imemodule.manager.UserWordManager
+import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.service.DictDecoder
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import splitties.dimensions.dp
+import android.widget.Toast
 
 /**
  * 候选词界面适配器
@@ -103,6 +108,35 @@ class CandidatesBarAdapter(context: Context?) :
             view.setOnClickListener { v: View? ->
                 mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
             }
+        }
+        // 长按仅允许删除 K 版数据库中由用户自动学习/自造的词；导入词库和系统词不受影响。
+        view.setOnLongClickListener {
+            val currentPosition = holder.bindingAdapterPosition
+            if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
+            val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty()
+            if (word.isBlank()) return@setOnLongClickListener false
+            val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
+            if (userWord == null || userWord.fileName.isNotBlank()) {
+                Toast.makeText(view.context, R.string.user_dict_candidate_not_deletable, Toast.LENGTH_SHORT).show()
+                return@setOnLongClickListener true
+            }
+            AlertDialog.Builder(view.context)
+                .setTitle(R.string.user_dict_candidate_delete_title)
+                .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
+                    runCatching {
+                        DataBaseKT.instance.userWordDao().deleteById(userWord.id)
+                        ThreadPoolUtils.executeSingleton {
+                            UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+                        }
+                        Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .show()
+            true
         }
     }
 
