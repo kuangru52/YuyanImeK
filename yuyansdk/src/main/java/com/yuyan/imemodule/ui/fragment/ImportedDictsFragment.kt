@@ -46,7 +46,6 @@ import java.io.File
 class ImportedDictsFragment : CsPreferenceFragment() {
 
     private lateinit var importLauncher: ActivityResultLauncher<Array<String>>
-    private var fab: FloatingActionButton? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,51 +84,17 @@ class ImportedDictsFragment : CsPreferenceFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val context = requireContext()
-        val isDark = DialogStyleUtils.isDarkUiMode(context)
-
-        fab?.let { (it.parent as? ViewGroup)?.removeView(it) }
-
-        val newFab = FloatingActionButton(context).apply {
-            setImageResource(R.drawable.ic_menu_plus)
-            contentDescription = "从手机文件管理器选择词库文件导入"
-            backgroundTintList = ColorStateList.valueOf(
-                if (isDark) Color.parseColor("#10B981") else Color.parseColor("#047857")
-            )
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnClickListener {
-                importLauncher.launch(
-                    arrayOf(
-                        "*/*",
-                        "application/octet-stream",
-                        "text/plain"
-                    )
-                )
-            }
-        }
-        this.fab = newFab
-
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.RIGHT
-            bottomMargin = context.dp(24)
-            rightMargin = context.dp(24)
-        }
-
-        val contentContainer = activity?.findViewById<ViewGroup>(android.R.id.content)
-            ?: (view.parent as? ViewGroup)
-
-        contentContainer?.addView(newFab, lp)
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        fab?.let { button ->
-            (button.parent as? ViewGroup)?.removeView(button)
-        }
-        fab = null
+    /** 由“用户词库”外层页面统一触发，避免两个分栏各自往 Activity 里塞悬浮按钮互相遮挡 */
+    fun launchImport() {
+        importLauncher.launch(
+            arrayOf(
+                "*/*",
+                "application/octet-stream",
+                "text/plain"
+            )
+        )
     }
 
     override fun onResume() {

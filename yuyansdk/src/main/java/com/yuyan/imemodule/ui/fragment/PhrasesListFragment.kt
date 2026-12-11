@@ -29,51 +29,6 @@ import splitties.dimensions.dp
 
 class PhrasesListFragment : CsPreferenceFragment() {
 
-    private var fab: FloatingActionButton? = null
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        val context = requireContext()
-        val isDark = DialogStyleUtils.isDarkUiMode(context)
-
-        fab?.let { (it.parent as? ViewGroup)?.removeView(it) }
-
-        val newFab = FloatingActionButton(context).apply {
-            setImageResource(R.drawable.ic_menu_plus)
-            contentDescription = "添加新个性化短语"
-            backgroundTintList = ColorStateList.valueOf(
-                if (isDark) Color.parseColor("#10B981") else Color.parseColor("#047857")
-            )
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnClickListener {
-                showAddPhraseDialog()
-            }
-        }
-        this.fab = newFab
-
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.RIGHT
-            bottomMargin = context.dp(24)
-            rightMargin = context.dp(24)
-        }
-
-        val contentContainer = activity?.findViewById<ViewGroup>(android.R.id.content)
-            ?: (view.parent as? ViewGroup)
-
-        contentContainer?.addView(newFab, lp)
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        fab?.let { button ->
-            (button.parent as? ViewGroup)?.removeView(button)
-        }
-        fab = null
-    }
-
     override fun onResume() {
         super.onResume()
         (activity as AppCompatActivity).supportActionBar?.title = "用户词库"
@@ -142,7 +97,7 @@ class PhrasesListFragment : CsPreferenceFragment() {
         dialog.show()
     }
 
-    private fun showAddPhraseDialog(existingPhrase: PhraseStore.Entry? = null) {
+    fun showAddPhraseDialog(existingPhrase: PhraseStore.Entry? = null) {
         val context = requireContext()
         val isDarkUi = DialogStyleUtils.isDarkUiMode(context)
 
