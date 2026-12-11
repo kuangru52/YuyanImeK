@@ -90,6 +90,36 @@ object AutoUserWordManager {
     }
 
     /**
+     * 同步版本：立即在当前线程确认落盘待暂存自造词（长按删除查表时调用）
+     */
+    fun confirmPendingUserWordSync() {
+        val word = pendingWord ?: return
+        val py = pendingPinyin ?: return
+        pendingWord = null
+        pendingPinyin = null
+
+        try {
+            val dao = DataBaseKT.instance.userWordDao()
+            val existing = dao.queryByWord(word)
+            when {
+                existing == null -> {
+                    val cleanPy = UserWordManager.formatPinyinWithSpaces(py, word)
+                    val head = runCatching { PinyinHelper.getPinYinHeadChar(word).lowercase() }.getOrDefault("")
+                    val t9 = UserWordManager.wordToT9Key(cleanPy)
+                    dao.insert(UserWord(word = word, pinyin = cleanPy, pinyinHead = head, t9 = t9, frequency = 100))
+                }
+                existing.fileName.isBlank() -> dao.increaseUserWordFrequency(word, System.currentTimeMillis())
+                else -> return
+            }
+
+            mainHandler.removeCallbacks(syncRunnable)
+            UserWordManager.syncCustomPhraseFile()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /**
      * 输入法收起、切换应用或退出时调用：立刻落盘
      */
     fun flushSyncImmediately() {

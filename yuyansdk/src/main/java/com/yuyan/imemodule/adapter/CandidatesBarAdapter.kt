@@ -121,22 +121,32 @@ class CandidatesBarAdapter(context: Context?) :
                 mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
             }
         }
-        // 长按删除自造词/候选词：通过内嵌 PopupWindow 弹出卡片式对话框，不触发窗口焦点丢失，键盘绝对不上收
+        // 长按删除自造词/候选词：只要词存在于 user_word 数据库表中即允许长按删除（涵盖历史自造词/未命名词库及自动学习词）
         view.setOnLongClickListener {
             val currentPosition = holder.bindingAdapterPosition
             if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
-            val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty()
+            val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty().trim()
             if (word.isBlank()) return@setOnLongClickListener false
 
-            // 确保当前刚打完、尚未触发防抖落盘的自造词立即写入数据库
-            com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
+            // 1. 同步确认刚打完、尚未触发防抖落盘的待落盘自造词
+            com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWordSync()
 
-            showDeleteConfirmPopup(view, word, currentPosition)
+            // 2. 查询数据库该词是否在用户词库中
+            val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
+
+            // 如果该词不在用户词库表中（属于系统内置词），提示无法删除
+            if (userWord == null) {
+                Toast.makeText(view.context, R.string.user_dict_candidate_not_deletable, Toast.LENGTH_SHORT).show()
+                return@setOnLongClickListener true
+            }
+
+            // 3. 确实存在于用户词库中，弹出确认删除卡片对话框
+            showDeleteConfirmPopup(view, word, userWord.id, currentPosition)
             true
         }
     }
 
-    private fun showDeleteConfirmPopup(anchorView: View, word: String, position: Int) {
+    private fun showDeleteConfirmPopup(anchorView: View, word: String, userWordId: Long, position: Int) {
         val context = anchorView.context
         val isDark = DialogStyleUtils.isDarkUiMode(context)
 
@@ -207,7 +217,7 @@ class CandidatesBarAdapter(context: Context?) :
             setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
             setOnClickListener {
                 popupWindow?.dismiss()
-                performDeleteCandidate(word, position)
+                performDeleteCandidate(word, userWordId, position)
             }
         }
 
@@ -225,14 +235,11 @@ class CandidatesBarAdapter(context: Context?) :
         popupWindow.showAtLocation(parentView, Gravity.CENTER, 0, 0)
     }
 
-    private fun performDeleteCandidate(word: String, position: Int) {
+    private fun performDeleteCandidate(word: String, userWordId: Long, position: Int) {
         runCatching {
             val cleanWord = word.trim()
             // 1. 从 SQLite 数据库删除 (user_word 及 phrase 表)
-            val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(cleanWord) }.getOrNull()
-            if (userWord != null) {
-                DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-            }
+            DataBaseKT.instance.userWordDao().deleteById(userWordId)
             DataBaseKT.instance.userWordDao().deleteByWord(cleanWord)
 
             val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(cleanWord) }.getOrNull()
@@ -256,8 +263,8 @@ class CandidatesBarAdapter(context: Context?) :
             // 3. 立即清空 CustomEngine 内存缓存
             com.yuyan.inputmethod.CustomEngine.clearCache()
 
-            // 4. 同步落盘 custom_phrase.txt 并重载 Schema，使 Rime 引擎立即刷新
-            UserWordManager.syncCustomPhraseFile(reloadSchema = true)
+            // 4. 同步落盘 custom_phrase.txt（不重载 Schema，避免输入法键盘发生折叠收起）
+            UserWordManager.syncCustomPhraseFile(reloadSchema = false)
 
             Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
             DictDecoder.updateDecodingCandidate()
