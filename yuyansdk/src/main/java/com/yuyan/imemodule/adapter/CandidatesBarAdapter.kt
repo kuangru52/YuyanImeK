@@ -14,11 +14,14 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.UserWordManager
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.service.DictDecoder
+import com.yuyan.inputmethod.RimeEngine
+import com.yuyan.inputmethod.core.Rime
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import splitties.dimensions.dp
 import android.widget.Toast
@@ -121,38 +124,58 @@ class CandidatesBarAdapter(context: Context?) :
             // 确保当前刚打完、尚未触发防抖落盘的自造词立即写入数据库
             com.yuyan.imemodule.manager.AutoUserWordManager.confirmPendingUserWord()
 
-            val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
-            val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
-
-            val dialog = AlertDialog.Builder(view.context)
+            val context = view.context
+            val dialog = AlertDialog.Builder(context)
                 .setTitle(R.string.user_dict_candidate_delete_title)
-                .setMessage(view.context.getString(R.string.user_dict_candidate_delete_message, word))
+                .setMessage(context.getString(R.string.user_dict_candidate_delete_message, word))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.user_dict_candidate_delete) { _, _ ->
                     runCatching {
+                        // 1. 从 SQLite 数据库删除 (user_word 及 phrase 表)
+                        val userWord = runCatching { DataBaseKT.instance.userWordDao().queryByWord(word) }.getOrNull()
                         if (userWord != null) {
                             DataBaseKT.instance.userWordDao().deleteById(userWord.id)
-                        } else {
-                            DataBaseKT.instance.userWordDao().deleteByWord(word)
                         }
+                        DataBaseKT.instance.userWordDao().deleteByWord(word)
+
+                        val phrase = runCatching { DataBaseKT.instance.phraseDao().queryByContent(word) }.getOrNull()
                         if (phrase != null) {
                             DataBaseKT.instance.phraseDao().deleteByContent(word)
                         }
+
+                        // 2. 尝试从 Rime 引擎调起 Shift+Delete 清理 Rime 内存中的用户词条
+                        val showCandidates = RimeEngine.showCandidates
+                        val realRimeIndex = currentPosition - RimeEngine.customPhraseSize
+                        if (realRimeIndex >= 0 && realRimeIndex < showCandidates.size) {
+                            runCatching {
+                                val delKey = Rime.getRimeKeycodeByName("Delete")
+                                if (delKey > 0) {
+                                    Rime.selectCandidate(realRimeIndex)
+                                    Rime.processKey(delKey, 1) // 1 = Shift
+                                }
+                            }
+                        }
+
+                        // 3. 立即清空 CustomEngine 内存缓存
                         com.yuyan.inputmethod.CustomEngine.clearCache()
+
+                        // 4. 异步落盘 custom_phrase.txt 并重载 Schema
                         ThreadPoolUtils.executeSingleton {
                             UserWordManager.syncCustomPhraseFile(reloadSchema = true)
                         }
-                        Toast.makeText(view.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
+
+                        Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_deleted, Toast.LENGTH_SHORT).show()
                         DictDecoder.updateDecodingCandidate()
-                    }.onFailure {
-                        Toast.makeText(view.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
+                    }.onFailure { e ->
+                        e.printStackTrace()
+                        Toast.makeText(Launcher.instance.context, R.string.user_dict_candidate_delete_failed, Toast.LENGTH_SHORT).show()
                     }
                 }
                 .create()
 
             val window = dialog.window
             if (window != null) {
-                if (view.context !is android.app.Activity) {
+                if (context !is android.app.Activity) {
                     window.setType(WindowManager.LayoutParams.TYPE_INPUT_METHOD)
                     val token = view.windowToken
                         ?: view.rootView?.windowToken
