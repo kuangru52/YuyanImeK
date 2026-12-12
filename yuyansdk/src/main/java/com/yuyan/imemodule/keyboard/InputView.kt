@@ -118,6 +118,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     fun clearDeletedTextHistory() = textBeforeCursors.clear()
     private var imeGlassBlurWindow: com.yuyan.imemodule.service.ImeGlassBlurWindow? = null
     private var blurListenersRegistered = false
+    /** 单手模式两侧圆形按钮各配一个独立模糊窗口，只罩住圆盘本身，不模糊整条侧栏 */
+    private val oneHandBlurWindows = mutableListOf<com.yuyan.imemodule.service.ImeGlassBlurWindow>()
+    private var oneHandBlurLayoutHooked = false
+    /** 模糊开启时键盘卡片的遮罩色（含 alpha），圆形按钮取同款半透明底，让模糊透出来 */
+    private var blurMaskArgbForButtons: Int = 0
+    private var blurActiveForButtons: Boolean = false
 
     private val blurThemeUpdateListener = ManagedPreference.OnChangeListener<Any> { _, _ ->
         post {
@@ -247,6 +253,49 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         imeGlassBlurWindow?.configure(enabled, radiusPx, cornerPx)
         imeGlassBlurWindow?.setRegion(bounds)
         imeGlassBlurWindow?.setVisible(enabled && token != null)
+        updateOneHandBlurWindows()
+    }
+
+    /**
+     * 单手模式两个圆形按钮的高斯模糊：每个按钮一个只有它自己大小的圆形模糊窗口，
+     * 这样只有圆盘内部是磨砂玻璃，侧栏空白区域保持原样。
+     */
+    fun updateOneHandBlurWindows() {
+        val blurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() &&
+            com.yuyan.imemodule.data.theme.ThemeManager.isBlurAllowed(com.yuyan.imemodule.data.theme.ThemeManager.activeTheme) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val holderReady = ::mOnehandHoderLayout.isInitialized &&
+            mOnehandHoderLayout.visibility == VISIBLE && isAttachedToWindow
+        if (!blurEnabled || !holderReady) {
+            oneHandBlurWindows.forEach { it.setVisible(false) }
+            return
+        }
+        val buttons = (0 until mOnehandHoderLayout.childCount)
+            .mapNotNull { mOnehandHoderLayout.getChildAt(it) as? ImageButton }
+            .filter { it.isShown && it.width > 0 && it.height > 0 }
+        if (buttons.isEmpty()) {
+            oneHandBlurWindows.forEach { it.setVisible(false) }
+            return
+        }
+        while (oneHandBlurWindows.size < buttons.size) {
+            oneHandBlurWindows.add(com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView })
+        }
+        val radiusPx = dp(appPrefs.internal.keyboardBlurRadius.getValue())
+        val loc = IntArray(2)
+        oneHandBlurWindows.forEachIndexed { index, window ->
+            val btn = buttons.getOrNull(index)
+            if (btn == null) {
+                window.setVisible(false)
+                return@forEachIndexed
+            }
+            btn.getLocationInWindow(loc)
+            val size = minOf(btn.width, btn.height)
+            window.configure(true, radiusPx, size / 2f)
+            window.setRegion(
+                android.graphics.Rect(loc[0], loc[1], loc[0] + size, loc[1] + size)
+            )
+            window.setVisible(true)
+        }
     }
 
     fun dismissBlurWindow() {
@@ -351,6 +400,14 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     height = env.skbHeight
                 }
             }
+            updateOneHandButtonsTheme()
+            if (!oneHandBlurLayoutHooked) {
+                oneHandBlurLayoutHooked = true
+                mOnehandHoderLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    updateOneHandBlurWindows()
+                }
+            }
+        } else {
             updateOneHandButtonsTheme()
         }
         mLlKeyboardBottomHolder.removeAllViews()
@@ -563,6 +620,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (isNightMode) Color.BLACK else Color.WHITE
         }
         val maskColorArgb = Color.argb(alpha255, Color.red(maskBaseColor), Color.green(maskBaseColor), Color.blue(maskBaseColor))
+        // 供单手模式圆形按钮复用同一份模糊遮罩色
+        blurActiveForButtons = isBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        blurMaskArgbForButtons = maskColorArgb
 
         val isFloat = env.keyboardModeFloat
         val hasWallpaper = activeTheme.backgroundImage != null || activeTheme.keyboardResources != 0
@@ -853,9 +913,15 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
         for (i in 0 until mOnehandHoderLayout.childCount) {
             val btn = mOnehandHoderLayout.getChildAt(i) as? ImageButton ?: continue
+            // 开启背景模糊时圆形按钮改用与键盘卡片同款的半透明遮罩色，让圆盘里的模糊透出来
+            val fillColor = if (blurActiveForButtons && blurMaskArgbForButtons != 0) {
+                blurMaskArgbForButtons
+            } else {
+                activeTheme.functionKeyBackgroundColor
+            }
             val btnBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(activeTheme.functionKeyBackgroundColor)
+                setColor(fillColor)
                 if (isDark) {
                     setStroke(dp(1), 0x40FFFFFF.toInt())
                 } else {
@@ -879,6 +945,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 btn.layoutParams = lp
             }
         }
+        post { updateOneHandBlurWindows() }
     }
 
     fun updateComposingTagTheme() {
