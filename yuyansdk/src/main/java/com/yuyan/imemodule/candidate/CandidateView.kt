@@ -207,6 +207,13 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
     }
 
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
+        // 邮箱联想：点选即补齐域名，不参与英文模式的追加空格逻辑
+        DictDecoder.takeEmailCandidate(candId)?.let { domain ->
+            service.commitText(domain)
+            service.finishComposingText()
+            resetToIdleState()
+            return
+        }
         val choice = DictDecoder.chooseDecodingCandidate(candId)
         if (DictDecoder.isCandidatesEmpty || DictDecoder.isAssociate) {
             commitDecInfoText(choice)

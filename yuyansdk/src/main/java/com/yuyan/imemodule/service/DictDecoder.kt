@@ -95,10 +95,56 @@ object DictDecoder {
     val activeStrokeFilter: Int
         get() = activeStrokeFilterSequence.lastOrNull() ?: 0
 
+    /** 邮箱后缀联想：输入 @ 后给出常用邮箱域名，点选直接补齐 */
+    var isEmailSuggesting = false
+        private set
+
+    private val emailDomains = listOf(
+        "qq.com", "163.com", "126.com", "gmail.com", "outlook.com", "foxmail.com",
+        "sina.com", "139.com", "189.cn", "aliyun.com", "icloud.com", "hotmail.com",
+        "yeah.net", "sohu.com", "yahoo.com", "live.com", "msn.com", "protonmail.com",
+        "googlemail.com", "me.com"
+    )
+
+    private const val EMAIL_MAX_CANDIDATES = 6
+
+    /** 上屏了 @ 后进入邮箱联想 */
+    fun enterEmailSuggest() {
+        isEmailSuggesting = true
+        updateEmailCandidates("")
+    }
+
+    fun exitEmailSuggest() {
+        if (!isEmailSuggesting) return
+        isEmailSuggesting = false
+        updateCandidatesValue(emptyList())
+    }
+
+    /** 若该位置是邮箱联想候选，取出域名并结束联想 */
+    fun takeEmailCandidate(candId: Int): String? {
+        if (!isEmailSuggesting) return null
+        val item = candidatesLiveData.value?.getOrNull(candId) ?: return null
+        isEmailSuggesting = false
+        // 丢掉可能残留的英文 composition，随后由调用方上屏完整域名
+        RimeEngine.reset()
+        updateCandidatesValue(emptyList())
+        return item.text
+    }
+
+    private fun updateEmailCandidates(rawPrefix: String) {
+        val prefix = rawPrefix.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
+        val list = emailDomains.filter { it.startsWith(prefix) }.take(EMAIL_MAX_CANDIDATES)
+        isAssociate = false
+        activeCandidate = 0
+        activeCandidateBar = 0
+        updateCandidatesValue(list.map { CandidateListItem("", it) })
+    }
+
     /**
      * 重置候选词
      */
     fun reset() {
+        isEmailSuggesting = false
         isAssociate = false
         justCommittedAssociateWord = false
         sessionCommittedText = ""
@@ -328,6 +374,12 @@ object DictDecoder {
      * 对输入的拼音进行查询。
      */
     fun updateDecodingCandidate() {
+        // 邮箱联想优先：@ 之后只看引擎里尚未上屏的字母作前缀
+        if (isEmailSuggesting) {
+            updateEmailCandidates(RimeEngine.showComposition)
+            return
+        }
+
         val candidates = RimeEngine.showCandidates
         val showComposition = RimeEngine.showComposition
 

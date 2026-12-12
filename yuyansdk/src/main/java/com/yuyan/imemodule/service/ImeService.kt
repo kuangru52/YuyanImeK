@@ -635,6 +635,15 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val accepted = try { ic.commitText(content, newCursorPosition) } catch (_: Exception) { false }
         if (accepted && newCursorPosition == 1) textCache.onCommitText(content)
         else textCache.onEditorChanged()
+
+        // 上屏以 @ 结尾时进入常用邮箱联想；其它任何时候上屏都退出联想
+        if (newCursorPosition == 1) {
+            if (content.endsWith("@")) {
+                com.yuyan.imemodule.service.DictDecoder.enterEmailSuggest()
+            } else {
+                com.yuyan.imemodule.service.DictDecoder.exitEmailSuggest()
+            }
+        }
     }
 
     fun getTextBeforeCursor(length:Int) : String {

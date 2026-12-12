@@ -1312,6 +1312,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
+        // 邮箱联想：点选即补齐域名，不追加英文模式的尾随空格
+        DictDecoder.takeEmailCandidate(candId)?.let { domain ->
+            service.commitText(domain)
+            service.finishComposingText()
+            resetToIdleState()
+            return
+        }
         val candidate = DictDecoder.getCandidate(candId)
         if (candidate?.comment == "📋") {
             commitDecInfoText(candidate.text)
