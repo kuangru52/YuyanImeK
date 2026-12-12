@@ -254,7 +254,8 @@ class PrefixAdapter(
                 val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     cornerRadius = 14f * density
-                    setColor(capsuleFillColor)
+                    // 跟普通按键一样受「按键不透明度」控制，顶筛胶囊不能是死板的不透明色
+                    setColor(applyKeyAlpha(capsuleFillColor))
                 }
                 holder.tvSymbolType.background = capsuleBg
             } else if (isHorizontal) {
@@ -301,6 +302,13 @@ class PrefixAdapter(
             holder.tvSymbolType.setTextColor(textColor)
             holder.tvSymbolType.typeface = if (isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         }
+    }
+
+    /** 与 TextKeyboard 一致的按键透明度换算，保证顶筛胶囊和其它按键同步 */
+    private fun applyKeyAlpha(color: Int): Int {
+        val factor = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardBlur.keyAlpha.getValue() / 100f
+        val a = (android.graphics.Color.alpha(color) * factor).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(a, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color))
     }
 
     inner class SymbolTypeHolder(view: View) : RecyclerView.ViewHolder(view) {

@@ -138,8 +138,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
     private val cornerRadiusListener = ManagedPreference.OnChangeListener<Int> { _, _ ->
-        post {
-            applyTopWindowCornerRadius()
+        post {            applyTopWindowCornerRadius()
             updateBlurWindow()
         }
     }
@@ -178,8 +177,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
     }
 
+    /** 按键不透明度变化后，顶筛胶囊等非 TextKeyboard 绘制的按键也要跟着重绘 */
+    private val keyAlphaListener = ManagedPreference.OnChangeListener<Int> { _, _ ->
+        post {
+            (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.InputBaseContainer)?.updateSymbolListView()
+            updateOneHandButtonsTheme()
+        }
+    }
+
     private fun registerBlurListeners() {
         if (blurListenersRegistered) return
+        appPrefs.keyboardBlur.keyAlpha.registerOnChangeListener(keyAlphaListener)
         appPrefs.internal.keyboardBlurEnable.registerOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurStyle.registerOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurRadius.registerOnChangeListener(blurUpdateListener)
@@ -195,6 +203,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private fun unregisterBlurListeners() {
         if (!blurListenersRegistered) return
         appPrefs.internal.keyboardBlurEnable.unregisterOnChangeListener(blurThemeUpdateListener)
+        appPrefs.keyboardBlur.keyAlpha.unregisterOnChangeListener(keyAlphaListener)
         appPrefs.internal.keyboardBlurStyle.unregisterOnChangeListener(blurThemeUpdateListener)
         appPrefs.internal.keyboardBlurRadius.unregisterOnChangeListener(blurUpdateListener)
         appPrefs.internal.keyboardBlurAlpha.unregisterOnChangeListener(blurThemeUpdateListener)
