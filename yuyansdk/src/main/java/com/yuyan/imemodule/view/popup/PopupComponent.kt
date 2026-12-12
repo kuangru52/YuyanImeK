@@ -22,6 +22,16 @@ class PopupComponent private constructor(){
 
     private var showingContainerUi:PopupContainerUi? = null
 
+    /**
+     * 符号弹窗的视图复用池：同一种键位组合反复长按时直接复用，避免每次新建视图。
+     * 按签名做 LRU 淘汰，主题/尺寸/键位变化会自动失效。
+     */
+    private val keyboardContainerCache = object : LinkedHashMap<String, PopupKeyboardUi>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PopupKeyboardUi>?): Boolean {
+            return size > MAX_CACHED_CONTAINERS
+        }
+    }
+
     private val popupRadius by lazy {
         ThemeManager.prefs.keyRadius.getValue().toFloat()
     }
@@ -35,6 +45,7 @@ class PopupComponent private constructor(){
     }
 
     companion object{
+        private const val MAX_CACHED_CONTAINERS = 4
         private var instance:PopupComponent?=null
             get() {
                 if (field ==null) field = PopupComponent()
@@ -117,7 +128,7 @@ class PopupComponent private constructor(){
 
     private fun reallyShowKeyboard(keys: Array<String>, bounds: Rect) {
         val popupWidth = EnvironmentSingleton.instance.skbWidth.div(10)
-        val keyboardUi = PopupKeyboardUi(bounds, { dismissPopup() }, popupRadius, popupWidth, keys)
+        val keyboardUi = obtainKeyboardUi(keys, bounds, popupWidth)
         root.apply {
             add(keyboardUi.root, lParams {
                 bottomMargin = EnvironmentSingleton.instance.skbAreaHeight - (bounds.top + bounds.bottom)/2
@@ -126,6 +137,26 @@ class PopupComponent private constructor(){
         }
         dismissPopup()
         showingContainerUi= keyboardUi
+    }
+
+    private fun obtainKeyboardUi(keys: Array<String>, bounds: Rect, popupWidth: Int): PopupKeyboardUi {
+        val signature = buildString(64) {
+            append(keys.joinToString("\u0001"))
+            append('|').append(bounds.height()).append('|').append(popupWidth)
+            append('|').append(ThemeManager.activeTheme.hashCode())
+        }
+        keyboardContainerCache[signature]?.let {
+            it.resetForReuse()
+            return it
+        }
+        val created = PopupKeyboardUi(bounds, { dismissPopup() }, popupRadius, popupWidth, keys)
+        keyboardContainerCache[signature] = created
+        return created
+    }
+
+    /** 主题切换后旧弹窗的背景色已失效，直接丢弃缓存 */
+    fun clearContainerCache() {
+        keyboardContainerCache.clear()
     }
 
     fun changeFocus(x: Float, y: Float): Boolean {

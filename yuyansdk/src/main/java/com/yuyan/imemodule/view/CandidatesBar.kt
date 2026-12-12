@@ -283,13 +283,18 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                     val isMainInput = (currentContainer is InputBaseContainer &&
                                      !InputModeSwitcher.isNumberSkb &&
                                      !InputModeSwitcher.isTextEditSkb) || isVoice
-                    if (!isMainInput) {
+                    if (isEditMode) {
+                        setBarEditMode(false)
+                    } else if (!isMainInput) {
                         KeyboardManager.instance.switchKeyboardToMain()
-                    } else if (isEditMode) {
-                        onLogoClick?.invoke()
                     } else {
                         mCvListener.onClickMenu(SkbMenuMode.SettingsMenu)
                     }
+                }
+                setOnLongClickListener {
+                    // 长按图标进入功能栏编辑态：条目右上角出现删除角标，点条目即移除
+                    setBarEditMode(!isEditMode)
+                    true
                 }
             }
             updateLogoView()
@@ -485,6 +490,23 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         mCandidatesMenuAdapter.notifyChanged()
     }
 
+    fun setBarEditMode(enable: Boolean) {
+        if (isEditMode == enable) return
+        isEditMode = enable
+        if (::mCandidatesMenuAdapter.isInitialized) {
+            mCandidatesMenuAdapter.barEditMode = enable
+            mCandidatesMenuAdapter.notifyChanged()
+        }
+        DevicesUtils.tryVibrate(this)
+        updateLogoView()
+        if (!enable && pendingCandidatesRefresh) {
+            pendingCandidatesRefresh = false
+            showCandidates()
+        }
+    }
+
+    private var pendingCandidatesRefresh = false
+
     private fun saveBarMenuOrderToDatabase(items: List<SkbFunItem>) {
         try {
             com.yuyan.imemodule.manager.SkbMenuOrderManager.persistBarMenus(items)
@@ -541,6 +563,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
      * 显示候选词
      */
     fun showCandidates() {
+        // 功能栏处于编辑态时先挂起候选刷新，退出去再补刷，避免编辑时界面被候选词顶掉
+        if (isEditMode) {
+            pendingCandidatesRefresh = true
+            return
+        }
         updateLayoutDimensions()
         val composingText = DictDecoder.composingStrForDisplay
         val isInputBoxDisplay = AppPrefs.getInstance().keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX

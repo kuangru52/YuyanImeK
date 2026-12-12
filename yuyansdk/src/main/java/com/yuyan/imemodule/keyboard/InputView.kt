@@ -113,6 +113,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     var hasSelectionAll = false
     // 记录删除内容
     private val textBeforeCursors = StringQueue(50)
+
+    /** 切换输入框时清空删除历史，避免把上一个输入框删掉的字还原到新框 */
+    fun clearDeletedTextHistory() = textBeforeCursors.clear()
     private var imeGlassBlurWindow: com.yuyan.imemodule.service.ImeGlassBlurWindow? = null
     private var blurListenersRegistered = false
 
@@ -784,6 +787,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     override fun updateTheme() {
         setBackgroundResource(android.R.color.transparent)
         updateNavbarAppearance()
+        // 主题换了，弹窗复用池里的旧背景色已失效
+        PopupComponent.get().clearContainerCache()
         val activeTheme = ThemeManager.activeTheme
         val keyTextColor = activeTheme.keyTextColor
         val env = EnvironmentSingleton.instance
@@ -1365,6 +1370,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var mClipboardSuggestionDismissRunnable: Runnable? = null
 
     private fun resetCandidateWindow() {
+        cancelAssociation()
         mClipboardSuggestionDismissRunnable?.let { handler.removeCallbacks(it) }
         DictDecoder.reset()
         InputDispatcher.reset()
@@ -1637,7 +1643,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                                 val updateTime = internal.clipboardUpdateTime.getValue()
                                 val timeoutSec = clipboard.clipboardItemTimeout.getValue()
                                 val elapsedMs = System.currentTimeMillis() - updateTime
-                                if (elapsedMs <= timeoutSec * 1000L) {
+                                // 同一次复制只在第一次弹键盘时联想一次，避免反复弹同一条
+                                val shownTime = internal.clipboardSuggestShownTime.getValue()
+                                if (updateTime > shownTime && elapsedMs <= timeoutSec * 1000L) {
+                                    internal.clipboardSuggestShownTime.setValue(updateTime)
                                     withContext(Dispatchers.Main) {
                                         showSymbols(arrayOf(trimmed))
                                     }
@@ -1731,6 +1740,40 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var selEnd = 0
     private var expressionToken = 0 // 公式扩窗的请求序号，产生新选区后旧回调作废
 
+    private var pendingAssociationText: String? = null // 排队待查的光标前文本，选区连续变化时被覆盖
+    private var lastAssociationText: String? = null    // 最近一次已查联想的文本，重复的选区回报不再查
+    private val associationTask = Runnable { runAssociation() }
+    private val ASSOCIATION_PREDICT_DELAY = 100L // 选区停止变化多久后才查联想词
+
+    /** 光标移动会连续产生选区回报，联想词查询合并到选区稳定后再执行 */
+    private fun scheduleAssociation(textBeforeCursor: String) {
+        if (textBeforeCursor == lastAssociationText) return
+        pendingAssociationText = textBeforeCursor
+        removeCallbacks(associationTask)
+        postDelayed(associationTask, ASSOCIATION_PREDICT_DELAY)
+    }
+
+    private fun cancelAssociation() {
+        pendingAssociationText = null
+        lastAssociationText = null
+        removeCallbacks(associationTask)
+    }
+
+    private fun runAssociation() {
+        val textBeforeCursor = pendingAssociationText
+        pendingAssociationText = null
+        removeCallbacks(associationTask)
+        if (textBeforeCursor == null) return
+        if (chinesePredictionMode == ChineseAssociationMode.DISABLED || !InputModeSwitcher.isChinese) return
+        lastAssociationText = textBeforeCursor
+        if (textBeforeCursor.isBlank()) {
+            resetCandidateWindow()
+        } else {
+            InputDispatcher.predictAssociationWords(textBeforeCursor)
+            updateCandidate()
+        }
+    }
+
     /**
      * 从窗口尾部取算式：表达式顶到窗口左边界就扩大窗口再取一次
      */
@@ -1784,10 +1827,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     resetCandidateWindow()
                 } else {
                     val textBeforeCursor = service.getTextBeforeCursor(10)
-                    if (textBeforeCursor.isBlank()) resetCandidateWindow()
-                    else {
-                        InputDispatcher.predictAssociationWords(textBeforeCursor)
-                        updateCandidate()
+                    if (textBeforeCursor.isBlank()) {
+                        cancelAssociation()
+                        resetCandidateWindow()
+                    } else {
+                        scheduleAssociation(textBeforeCursor)
                     }
                 }
             }

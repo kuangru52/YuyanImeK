@@ -12,6 +12,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.core.view.setMargins
@@ -23,6 +24,7 @@ import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.FullDisplayCenterMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
 import com.yuyan.imemodule.keyboard.KeyboardManager
+import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import splitties.dimensions.dp
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.lParams
@@ -88,6 +90,8 @@ class FullDisplayKeyboardFragment: Fragment(){
                     AppPrefs.getInstance().internal.fullDisplayCenterMode.setValue(centerModes[it].name)
                 }
             }, lParams(width = matchParent, height = wrapContent))
+            // 优化条高度：默认 16%（与原版固定值一致），可 8%–40% 调整
+            addView(HeightItem(context), lParams(width = matchParent, height = wrapContent))
         }
         if(!fullDisplayKeyboardEnable)items.visibility = View.GONE
         val elevation = textView {
@@ -161,6 +165,52 @@ class FullDisplayKeyboardFragment: Fragment(){
             spinner.setSelection(select)
             add(title, lParams(width = 0,height = wrapContent, weight = 1f))
             add(spinner, lParams(width = wrapContent,height = wrapContent, weight = 0f))
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    class HeightItem(context: Context?):LinearLayout(context) {
+        init {
+            setPadding(dp(40), dp(20), dp(40), dp(20))
+            gravity = Gravity.CENTER_VERTICAL
+            val title = textView {
+                textSize = 16f
+                setText("优化条高度")
+            }
+            val percentText = textView {
+                textSize = 14f
+                gravity = Gravity.END
+            }
+            val current = AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.getValue()
+            val currentPercent = (current * 100).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+            percentText.text = "$currentPercent%"
+            val seekBar = SeekBar(context).apply {
+                max = MAX_PERCENT - MIN_PERCENT
+                progress = currentPercent - MIN_PERCENT
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        percentText.text = "${progress + MIN_PERCENT}%"
+                    }
+
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        val percent = (seekBar?.progress ?: return) + MIN_PERCENT
+                        AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.setValue(percent / 100f)
+                        // 重新计算尺寸并让键盘下次弹出时按新高度绘制
+                        EnvironmentSingleton.instance.initData()
+                        KeyboardManager.instance.clearKeyboard()
+                    }
+                })
+            }
+            add(title, lParams(width = wrapContent, height = wrapContent))
+            add(seekBar, lParams(width = 0, height = wrapContent, weight = 1f).apply { setMargins(dp(12), 0, dp(12), 0) })
+            add(percentText, lParams(width = dp(44), height = wrapContent))
+        }
+
+        private companion object {
+            const val MIN_PERCENT = 8
+            const val MAX_PERCENT = 40
         }
     }
 

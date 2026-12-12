@@ -70,6 +70,9 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
         mOnItemLongClickListener = listener
     }
 
+    /** 候选栏自身的“编辑态”：显示删除角标，点条目即从功能栏移除 */
+    var barEditMode: Boolean = false
+
     class SymbolHolder(view: View) : RecyclerView.ViewHolder(view) {
         var entranceIconImageView: ImageView? = null
         var deleteBadge: ImageView? = null
@@ -102,8 +105,9 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
         val settingsContainer = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.SettingsContainer
         val isCustomToolbarMode = settingsContainer != null && settingsContainer.isDragEnabled
+        val showEditBadge = isCustomToolbarMode || barEditMode
 
-        if (isCustomToolbarMode) {
+        if (showEditBadge) {
             holder.deleteBadge?.visibility = View.VISIBLE
             val badgeBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -117,7 +121,8 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             holder.itemView.setOnClickListener {
                 com.yuyan.imemodule.manager.SkbMenuOrderManager.removeBarMenu(item.skbMenuMode)
                 KeyboardManager.instance.currentContainer?.inputView?.updateCandidateBar()
-                settingsContainer.adapter?.notifyDataSetChanged()
+                settingsContainer?.adapter?.notifyDataSetChanged()
+                if (barEditMode) notifyDataSetChanged()
             }
         } else {
             holder.deleteBadge?.visibility = View.GONE

@@ -2,7 +2,9 @@ package com.yuyan.imemodule.ui.fragment
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -98,6 +100,25 @@ class AboutFragment : PreferenceFragmentCompat() {
                 addPreference("构建时间", BuildConfig.AppBuildTime)
                 addPreference(R.string.feedback, "反馈建议与社区互动") {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CustomConstant.FEEDBACK_TXC_REPO)))
+                }
+                // 小米/MIUI 上点“设置”可能被系统拦下，需要手动允许“后台弹出界面”
+                val manufacturer = (Build.MANUFACTURER ?: "").lowercase()
+                val brand = (Build.BRAND ?: "").lowercase()
+                if (listOf("xiaomi", "redmi", "poco").any { manufacturer.contains(it) || brand.contains(it) }) {
+                    addPreference(
+                        "小米机型：键盘打不开设置？",
+                        "在应用信息 → 权限管理里允许「后台弹出界面」，否则键盘菜单点设置可能没反应。点击进入应用信息"
+                    ) {
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${requireContext().packageName}")
+                                )
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
 

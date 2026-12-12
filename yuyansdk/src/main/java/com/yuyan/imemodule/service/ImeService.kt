@@ -74,6 +74,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 val timeoutSec = getInstance().clipboard.clipboardItemTimeout.getValue()
                 val elapsedMs = System.currentTimeMillis() - updateTime
                 if (elapsedMs <= (timeoutSec * 1000L)) {
+                    // 标记已展示的复制时间水位，重复的复制内容不再反复联想
+                    getInstance().internal.clipboardSuggestShownTime.setValue(updateTime)
                     if (KeyboardManager.instance.currentContainer is ClipBoardContainer
                         && (KeyboardManager.instance.currentContainer as ClipBoardContainer).getMenuMode() == SkbMenuMode.ClipBoard
                     ) {
@@ -183,6 +185,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             super.onStartInput(editorInfo, restarting)
             textCache.onStartInput(editorInfo)
             cursorMover.onStartInput(editorInfo)
+            // 换输入框后“还原”不应把上一个框删掉的字补到新框里
+            if (::inputView.isInitialized) inputView.clearDeletedTextHistory()
             if (editorInfo != null) {
                 YuyanEmojiCompat.setEditorInfo(editorInfo)
                 if (!restarting) {
@@ -238,6 +242,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
     override fun onFinishInput() {
         android.util.Log.w("ImeLifecycle", "onFinishInput")
         textCache.onFinishInput()
+        if (::inputView.isInitialized) inputView.clearDeletedTextHistory()
         YuyanEmojiCompat.clearEditorInfo()
         super.onFinishInput()
     }

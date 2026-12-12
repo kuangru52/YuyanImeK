@@ -98,7 +98,9 @@ class EnvironmentSingleton private constructor() {
         val candidateSizePercent = prefs.candidateTextSize.getValue()
         val baseCandidateSp = DevicesUtils.px2sp((heightForCandidatesArea.toFloat() * 0.52f).toInt())
         candidateTextSize = baseCandidateSp * (candidateSizePercent / 100f)
-        heightForFullDisplayBar = (skbHeight * 0.16f).toInt().coerceAtLeast(DevicesUtils.dip2px(44f))
+        // 优化条高度按设置的比例计算（默认 0.16，与原版固定值一致），并保证不小于 44dp
+        val barRatio = AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.getValue()
+        heightForFullDisplayBar = (skbHeight * barRatio).toInt().coerceAtLeast(DevicesUtils.dip2px(44f))
         heightForKeyboardMove = (heightForCandidatesArea * 0.2f).toInt()
 
         val keyboardFontSizeRatio = prefs.keyboardFontSize.getValue()/100f

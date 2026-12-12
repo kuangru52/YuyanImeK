@@ -64,6 +64,7 @@ object PrivacyManager {
         }
         AppPrefs.getInstance().internal.clipboardUpdateTime.setValue(0L)
         AppPrefs.getInstance().internal.clipboardUpdateContent.setValue("")
+        AppPrefs.getInstance().internal.clipboardSuggestShownTime.setValue(0L)
     }
 
     private fun clearPhrases() {

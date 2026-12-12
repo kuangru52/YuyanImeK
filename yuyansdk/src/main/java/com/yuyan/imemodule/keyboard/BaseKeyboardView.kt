@@ -60,7 +60,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                         MSG_REPEAT -> {
                             if (repeatKey()) {
                                 val repeat = Message.obtain(this, MSG_REPEAT)
-                                sendMessageDelayed(repeat, REPEAT_INTERVAL)
+                                sendMessageDelayed(repeat, nextRepeatInterval())
                             }
                         }
 
@@ -78,6 +78,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                     if (downEvent != null) {
                         currentDistanceX = currentEvent.x - downEvent.x
                         currentDistanceY = currentEvent.y - downEvent.y
+                        updateFastDeleteLatch(downEvent, currentEvent)
                     }
                     if (downEvent != null && mLongPressKey) {
                         val deltaY = downEvent.y - currentEvent.y
@@ -151,7 +152,13 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         }
     }
 
-    private var motionEventQueue: Queue<MotionEvent> = LinkedList()
+    /**
+     * 一次按下的待处理记录：记录按下的是哪根手指、是否会话主指。
+     * 抬手时按 pointerId 精确匹配，多指快打时不会把两根手指的键位混在一起。
+     */
+    private class PendingDown(val pointerId: Int, val isSessionOwner: Boolean, val x: Float, val y: Float)
+
+    private var pendingDownQueue: Queue<PendingDown> = LinkedList()
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(me: MotionEvent): Boolean {
@@ -160,34 +167,63 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
             return true
         }
         when (val action = me.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                val actionIndex = me.actionIndex
-                val x = me.getX(actionIndex)
-                val y = me.getY(actionIndex)
-                val now = me.eventTime
-                val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, me.metaState)
-                motionEventQueue.offer(down)
+            MotionEvent.ACTION_DOWN -> {
+                val x = me.x
+                val y = me.y
+                pendingDownQueue.offer(PendingDown(me.getPointerId(0), true, x, y))
                 result = onModifiedTouchEvent(me)
                 val keyIndex = getKeyIndices(x.toInt(), y.toInt())
-                if(keyIndex != null) {
+                if (keyIndex != null) {
                     DevicesUtils.tryPlayKeyDown(keyIndex.code)
                     DevicesUtils.tryVibrate(this)
                 }
                 showPreview(keyIndex)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // 第二根手指只登记，不打断首指的手势会话
+                val actionIndex = me.actionIndex
+                pendingDownQueue.offer(
+                    PendingDown(me.getPointerId(actionIndex), false, me.getX(actionIndex), me.getY(actionIndex))
+                )
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 if (mService?.imeService?.isSpaceVoiceActive == true) {
                     mService?.imeService?.stopSpaceVoiceRecognition()
                 }
-                val now = me.eventTime
-                val act = if(action == MotionEvent.ACTION_CANCEL)MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
-                while (!motionEventQueue.isEmpty()) {
-                    val first = motionEventQueue.poll()
-                    if (first != null) {
-                        val eventToProcess = MotionEvent.obtain(now, now, act, first.x, first.y, me.metaState)
+                val pending = pollPendingDown(me.getPointerId(me.actionIndex))
+                if (pending == null) {
+                    dismissPreview()
+                    return result
+                }
+                if (pending.isSessionOwner) {
+                    val eventToProcess = MotionEvent.obtain(
+                        me.eventTime, me.eventTime, MotionEvent.ACTION_UP, pending.x, pending.y, me.metaState
+                    )
+                    result = onModifiedTouchEvent(eventToProcess)
+                    eventToProcess.recycle()
+                    dismissPreview()
+                } else {
+                    // 顺带点下的那根手指：抬手即按它按下时的位置上屏
+                    val key = getKeyIndices(pending.x.toInt(), pending.y.toInt())
+                    if (key != null) {
+                        DevicesUtils.tryPlayKeyDown(key.code)
+                        DevicesUtils.tryVibrate(this)
+                        mService?.responseKeyEvent(key)
+                    }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (mService?.imeService?.isSpaceVoiceActive == true) {
+                    mService?.imeService?.stopSpaceVoiceRecognition()
+                }
+                while (pendingDownQueue.isNotEmpty()) {
+                    val pending = pendingDownQueue.poll() ?: break
+                    if (pending.isSessionOwner) {
+                        val eventToProcess = MotionEvent.obtain(
+                            me.eventTime, me.eventTime, MotionEvent.ACTION_CANCEL, pending.x, pending.y, me.metaState
+                        )
                         result = onModifiedTouchEvent(eventToProcess)
                         eventToProcess.recycle()
-                        first.recycle()
                     }
                 }
                 dismissPreview()
@@ -199,6 +235,18 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         return result
     }
 
+    private fun pollPendingDown(pointerId: Int): PendingDown? {
+        val iterator = pendingDownQueue.iterator()
+        while (iterator.hasNext()) {
+            val pending = iterator.next()
+            if (pending.pointerId == pointerId) {
+                iterator.remove()
+                return pending
+            }
+        }
+        return null
+    }
+
     private var isCandidateSwiping = false
 
     private fun onModifiedTouchEvent(me: MotionEvent): Boolean {
@@ -208,6 +256,9 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 mAbortKey = false
                 mLongPressKey = false
                 isCandidateSwiping = false
+                fastDeleteLatched = false
+                currentDistanceX = 0f
+                currentDistanceY = 0f
                 if (mCurrentKey?.code == KeyEvent.KEYCODE_SPACE) {
                     mService?.isCursorSwiping = true
                 }
@@ -225,6 +276,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 mService?.isCursorSwiping = false
                 mCurrentKey = getKeyIndices(me.x.toInt(), me.y.toInt())
                 removeMessages()
+                fastDeleteLatched = false
 
                 if (isCandidateSwiping) {
                     isCandidateSwiping = false
@@ -244,6 +296,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 mSoftKeyboard?.releaseAllKeys()
                 mService?.isCursorSwiping = false
                 isCandidateSwiping = false
+                fastDeleteLatched = false
                 removeMessages()
                 currentDistanceX = 0F
                 currentDistanceY = 0F
@@ -257,6 +310,33 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     private var currentDistanceY:Float = 0f
     private var currentDistanceX:Float = 0f
     private var lastEventActionIndex:Int = 0
+    // 加速删除：长按删除键后向下滑动超过阈值即锁存加速，手指上抬回一段距离后退出
+    private var fastDeleteLatched = false
+
+    private fun updateFastDeleteLatch(downEvent: MotionEvent, currentEvent: MotionEvent) {
+        if (mCurrentKey?.code != KeyEvent.KEYCODE_DEL) return
+        if (!mLongPressKey) return
+        if (currentEvent.pointerCount > 1) return
+        val downDistance = currentEvent.y - downEvent.y // 正数表示手指向下
+        if (!fastDeleteLatched) {
+            if (downDistance >= dp(FAST_DELETE_ENTER_DP)) fastDeleteLatched = true
+        } else if (downDistance <= dp(FAST_DELETE_EXIT_DP)) {
+            fastDeleteLatched = false
+        }
+    }
+
+    /** 重复触发的间隔：加速删除时缩短，下滑还原时放慢，其余保持按键节奏 */
+    private fun nextRepeatInterval(): Long {
+        val key = mCurrentKey ?: return REPEAT_INTERVAL
+        if (key.code != KeyEvent.KEYCODE_DEL || !mLongPressKey) return REPEAT_INTERVAL
+        return if (currentDistanceX.absoluteValue >= currentDistanceY.absoluteValue && currentDistanceX < -10f) {
+            REVERT_REPEAT_INTERVAL
+        } else if (fastDeleteLatched) {
+            FAST_REPEAT_INTERVAL
+        } else {
+            REPEAT_INTERVAL
+        }
+    }
     // 处理手势滑动
     private fun dispatchGestureEvent(downEvent: MotionEvent?, currentEvent: MotionEvent, distanceX: Float, distanceY: Float) : Boolean {
         var result = false
@@ -390,7 +470,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     private fun repeatKey(): Boolean {
         if (mCurrentKey != null && mCurrentKey!!.repeatable()) {
             if (mCurrentKey!!.code == KeyEvent.KEYCODE_DEL && mLongPressKey) {
-                if (currentDistanceX < -10f) { // 长按向左滑动：按顺序恢复被删除的文字 (Undo Delete)
+                // 向左滑（且以横向为主）恢复被删除的文字；向下滑则进入加速删除
+                if (currentDistanceX < -10f && currentDistanceX.absoluteValue >= currentDistanceY.absoluteValue) { // 长按向左滑动：按顺序恢复被删除的文字 (Undo Delete)
                     mService?.responseLongKeyEvent(Pair(PopupMenuMode.Revertl, ""))
                 } else {
                     DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_DEL)
@@ -505,6 +586,10 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         private const val MSG_REPEAT = 3
         private const val MSG_LONGPRESS = 4
         private const val REPEAT_INTERVAL = 50L // ~20 keys per second
+        private const val FAST_REPEAT_INTERVAL = 25L // 加速删除
+        private const val REVERT_REPEAT_INTERVAL = 150L // 下滑持续还原删除历史
+        private const val FAST_DELETE_ENTER_DP = 16f // 向下滑动超过该距离进入加速删除
+        private const val FAST_DELETE_EXIT_DP = 8f // 手指回抬到该距离内退出加速删除
         private const val REPEAT_START_DELAY = 400L
     }
 }

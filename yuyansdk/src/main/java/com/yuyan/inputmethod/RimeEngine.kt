@@ -99,17 +99,17 @@ object RimeEngine {
             when (charCase) {
                 KeyEvent.META_SHIFT_ON -> {
                     for (item in candidates) {
-                        item.text = item.text.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                        item.text = item.text.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
                     }
                 }
                 KeyEvent.META_CAPS_LOCK_ON -> {
                     for (item in candidates) {
-                        item.text = item.text.uppercase()
+                        item.text = item.text.uppercase(Locale.ENGLISH)
                     }
                 }
                 else -> {
                     for (item in candidates) {
-                        item.text = item.text.lowercase()
+                        item.text = item.text.lowercase(Locale.ENGLISH)
                     }
                 }
             }
@@ -227,11 +227,11 @@ object RimeEngine {
             keyRecordStack.clear()
             preCommitText = rimeCommit.commitText
             preCommitText = if (charCase == KeyEvent.META_SHIFT_ON) {
-                preCommitText.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                preCommitText.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
             } else if (charCase == KeyEvent.META_CAPS_LOCK_ON) {
-                preCommitText.uppercase()
+                preCommitText.uppercase(Locale.ENGLISH)
             } else {
-                preCommitText.lowercase()
+                preCommitText.lowercase(Locale.ENGLISH)
             }
             showComposition = ""
             showCandidates = emptyList()
@@ -239,11 +239,11 @@ object RimeEngine {
         } else if (rimeCommit != null) {
             preCommitText = rimeCommit.commitText
             preCommitText = if (charCase == KeyEvent.META_SHIFT_ON) {
-                preCommitText.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                preCommitText.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
             } else if (charCase == KeyEvent.META_CAPS_LOCK_ON) {
-                preCommitText.uppercase()
+                preCommitText.uppercase(Locale.ENGLISH)
             } else {
-                preCommitText.lowercase()
+                preCommitText.lowercase(Locale.ENGLISH)
             }
         }
 
@@ -278,16 +278,16 @@ object RimeEngine {
         var composition = getCurrentComposition(candidates)
         when (charCase) {
             KeyEvent.META_SHIFT_ON -> {
-                for (item in showCandidates) item.text = item.text.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-                composition = composition.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                for (item in showCandidates) item.text = item.text.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
+                composition = composition.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
             }
             KeyEvent.META_CAPS_LOCK_ON -> {
-                for (item in showCandidates) item.text = item.text.uppercase()
-                composition = composition.uppercase()
+                for (item in showCandidates) item.text = item.text.uppercase(Locale.ENGLISH)
+                composition = composition.uppercase(Locale.ENGLISH)
             }
             else -> {
-                for (item in showCandidates) item.text = item.text.lowercase()
-                composition = composition.lowercase()
+                for (item in showCandidates) item.text = item.text.lowercase(Locale.ENGLISH)
+                composition = composition.lowercase(Locale.ENGLISH)
             }
         }
         showComposition = composition

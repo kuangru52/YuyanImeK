@@ -232,4 +232,13 @@ class PopupKeyboardUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Unit =
         return Pair(PopupMenuMode.Text, keys[focusedIndex])
     }
 
+    /** 复用同一个弹窗视图前，把焦点与滑动基准恢复成初始状态 */
+    override fun resetForReuse() {
+        markInactive(focusedIndex)
+        focusedIndex = keyOrders[focusRow][focusColumn]
+        lastX = 0f
+        lastY = 0f
+        markFocus(focusedIndex)
+    }
+
 }

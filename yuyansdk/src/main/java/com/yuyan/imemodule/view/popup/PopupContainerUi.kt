@@ -63,6 +63,9 @@ abstract class PopupContainerUi(override val ctx: Context, val bounds: Rect, val
 
     abstract fun onTrigger(): Pair<PopupMenuMode, String>
 
+    /** 弹窗容器被复用前重置内部状态（焦点、偏移），由各子类按需覆盖 */
+    open fun resetForReuse() {}
+
     companion object {
         fun limitIndex(i: Int, limit: Int) = if (i < 0) 0 else if (i >= limit) limit - 1 else i
     }
