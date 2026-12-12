@@ -112,6 +112,8 @@ class KeyboardManager {
         mKeyboardRootView.showView(container)
         mCurrentKeyboardName = keyboardName
         currentContainer = container
+        // 容器是缓存复用的，切键盘时补一次按键状态同步，避免上档键等图标沿用旧状态
+        (container as? com.yuyan.imemodule.keyboard.container.InputBaseContainer)?.updateStates()
         if (::mInputView.isInitialized) {
             mInputView.updateTheme()
         }

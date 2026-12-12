@@ -931,6 +931,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 val pref = appPrefs.input.abcSearchEnglishCell
                 pref.setValue(!pref.getValue())
                 KeyboardManager.instance.switchKeyboard()
+                // 缓存复用的键盘容器不会重建，这里立即同步一次按键状态，让上档键的“字母A”图标马上切换
+                (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.InputBaseContainer)?.updateStates()
             }
             PopupMenuMode.Clear -> {
                 if (isAddPhrases) mAddPhrasesLayout.clearPhrasesContent()

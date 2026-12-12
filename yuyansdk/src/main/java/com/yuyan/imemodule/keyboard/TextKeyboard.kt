@@ -209,10 +209,15 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
      */
     fun updateStates() {
         var softKey = mSoftKeyboard?.getKeyByCode(KeyEvent.KEYCODE_ENTER) as? SoftKeyToggle
-        softKey?.enableToggleState( if(mService!!.isAddPhrases)4 else InputModeSwitcher.mToggleStates.imeAction)
+        softKey?.enableToggleState( if(mService?.isAddPhrases == true)4 else InputModeSwitcher.mToggleStates.imeAction)
         softKey = mSoftKeyboard?.getKeyByCode(KeyEvent.KEYCODE_SHIFT_LEFT) as? SoftKeyToggle
+        val charCase = InputModeSwitcher.mToggleStates.modifiers
+        // 只有英文键盘（ABC）才有 3~5 档的“字母A”图标，其他键盘仍用普通上档图标
+        val currentLayout = if (skbLayoutMode > 0) skbLayoutMode else InputModeSwitcher.skbLayout
+        val englishKeyboard = currentLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
         val isEnglishCell = AppPrefs.getInstance().input.abcSearchEnglishCell.getValue()
-        softKey?.enableToggleState(InputModeSwitcher.mToggleStates.modifiers + if(isEnglishCell) 3 else 0)
+        val useLetterIcon = englishKeyboard && isEnglishCell
+        softKey?.enableToggleState(charCase + if(useLetterIcon) 3 else 0)
         invalidateView()
     }
 
