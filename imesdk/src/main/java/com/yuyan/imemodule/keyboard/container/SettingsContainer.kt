@@ -22,6 +22,7 @@ import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
 import com.yuyan.imemodule.prefs.behavior.Lx17SchemaMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
+import com.yuyan.imemodule.service.InputDispatcher
 import com.yuyan.imemodule.service.SchemePickerPopup
 import com.yuyan.imemodule.utils.AppUtil
 import com.yuyan.imemodule.utils.InputMethodUtil
@@ -368,6 +369,11 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     val mode = modes.getOrNull(index)?.first ?: return@show
                     if (mode != current) {
                         AppPrefs.getInstance().input.doublePYSchemaMode.setValue(mode)
+                        // 键面换了方案，底层引擎也必须换到对应 schema，
+                        // 否则会出现「键面是 A、出字按 B」的错位
+                        val schemaId = CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + mode
+                        AppPrefs.getInstance().internal.pinyinModeRime.setValue(schemaId)
+                        InputDispatcher.initImeSchema(schemaId, force = true)
                         onSchemeChanged()
                     }
                 }
@@ -389,6 +395,10 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     val mode = modes.getOrNull(index)?.first ?: return@show
                     if (mode != current) {
                         AppPrefs.getInstance().input.lx17SchemaMode.setValue(mode)
+                        // 乱序17 / 格道17 共用同一套键位格子，但声韵映射不同：
+                        // 只换键面而不换引擎 schema，就会出现「键面写 iang、出字是 ang」
+                        AppPrefs.getInstance().internal.pinyinModeRime.setValue(mode.rimeId)
+                        InputDispatcher.initImeSchema(mode.rimeId, force = true)
                         onSchemeChanged()
                     }
                 }

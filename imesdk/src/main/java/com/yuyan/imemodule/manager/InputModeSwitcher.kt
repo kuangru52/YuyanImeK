@@ -8,6 +8,7 @@ import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.keyboard.KeyboardManager
+import com.yuyan.imemodule.keyboard.Lx17Scheme
 import com.yuyan.imemodule.keyboard.container.InputBaseContainer
 import com.yuyan.imemodule.service.InputDispatcher
 import com.yuyan.imemodule.utils.DevicesUtils
@@ -226,10 +227,14 @@ object InputModeSwitcher {
      * 中文实际使用的 rime 方案。
      * 14 键（合并键）走引擎内的一等方案 pinyin14：词库复用 pinyin 主词库，
      * 只多一份「键位串 → 音节」的 prism，歧义全部交给引擎打分。
+     * 17 键另有一套「乱序17 / 格道17」子方案，键位格子相同但声韵映射不同，
+     * 这里以 [Lx17Scheme] 为准取 rime 方案，避免键面与引擎不一致。
      */
-    private fun effectivePinyinSchema(): String =
-        if (skbLayout == MASK_SKB_LAYOUT_PINYIN14) CustomConstant.SCHEMA_ZH_PINYIN14
-        else getInstance().internal.pinyinModeRime.getValue()
+    private fun effectivePinyinSchema(): String = when (skbLayout) {
+        MASK_SKB_LAYOUT_PINYIN14 -> CustomConstant.SCHEMA_ZH_PINYIN14
+        MASK_SKB_LAYOUT_LX17 -> Lx17Scheme.rimeId()
+        else -> getInstance().internal.pinyinModeRime.getValue()
+    }
 
     /**
      * 根据编辑框的 EditorInfo 信息获取软键盘的输入法模式。
