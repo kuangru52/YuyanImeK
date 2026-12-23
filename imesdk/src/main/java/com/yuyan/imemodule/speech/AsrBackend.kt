@@ -13,6 +13,7 @@ interface AsrBackend {
     fun initialize(): Boolean
     fun start(): Boolean
     fun processAudioChunk(buffer: ByteArray)
+    fun setKeepModelAlive(keepAlive: Boolean) {}
     fun stop()
     fun cancel()
     fun release()

@@ -94,6 +94,10 @@ class OfflineAsrBackend(private val context: Context) : AsrBackend {
         client.pushAsrAudio(buffer)
     }
 
+    override fun setKeepModelAlive(keepAlive: Boolean) {
+        client.setKeepModelAlive(keepAlive)
+    }
+
     override fun stop() {
         if (!initialized) return
         val text = try {

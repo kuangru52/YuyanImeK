@@ -353,6 +353,13 @@ class SpeechRecognitionManager(private val context: Context) {
                 audioRecord = recorder
                 if (stopRequested || releaseRequested) return
 
+                // 先把麦克风开起来：后端 start 是跨进程 Binder + nativeReset，
+                // 等待期间如果不采音，用户开口的前一小段会被丢掉。先 startRecording，
+                // 就绪前读到的音频留在 AudioRecord 内部缓冲，后端起来后按序喂入。
+                if (!stopRequested && recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    recorder.startRecording()
+                }
+
                 backendStartAttempted = true
                 if (!currentBackend.start()) {
                     mainHandler.post {
@@ -360,10 +367,6 @@ class SpeechRecognitionManager(private val context: Context) {
                         setState(RecognitionState.ERROR)
                     }
                     return
-                }
-
-                if (!stopRequested && recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    recorder.startRecording()
                 }
                 if (stopRequested || releaseRequested) return
 
@@ -373,7 +376,8 @@ class SpeechRecognitionManager(private val context: Context) {
                 val byteBuffer = ByteArray(buffer.size * 2)
                 var speechDetected = false
                 val preSpeechBuffer = ArrayDeque<ByteArray>()
-                val maxPreSpeechChunks = 4
+                // 保留约 0.8s 开口前的前置音频，软起首字不至于被门限判断丢掉；超出后滚存最旧块。
+                val maxPreSpeechChunks = 8
 
                 while (!interrupted() && !stopRequested && !releaseRequested) {
                     val nread = recorder.read(buffer, 0, buffer.size)
@@ -396,7 +400,10 @@ class SpeechRecognitionManager(private val context: Context) {
                         val chunk = byteBuffer.copyOf(nread * 2)
                         if (!speechDetected) {
                             preSpeechBuffer.addLast(chunk)
-                            if (preSpeechBuffer.size >= maxPreSpeechChunks || isSpeech(chunk)) {
+                            if (preSpeechBuffer.size > maxPreSpeechChunks) {
+                                preSpeechBuffer.removeFirst()
+                            }
+                            if (isSpeech(chunk)) {
                                 speechDetected = true
                                 while (preSpeechBuffer.isNotEmpty()) {
                                     currentBackend.processAudioChunk(preSpeechBuffer.removeFirst())

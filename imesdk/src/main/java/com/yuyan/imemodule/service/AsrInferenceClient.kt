@@ -139,6 +139,12 @@ class AsrInferenceClient(private val context: Context) {
         asrCallbackStub.detach()
     }
 
+    fun setKeepModelAlive(keepAlive: Boolean) {
+        try {
+            requireService().setKeepModelAlive(keepAlive)
+        } catch (_: Exception) {}
+    }
+
     suspend fun releaseAsr() {
         try {
             requireService().releaseAsr()

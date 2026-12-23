@@ -9,5 +9,7 @@ object AsrBackendFactory {
 
     fun warmup(context: Context) = AsrSupport.warmup(context)
 
+    fun setKeepModelAlive(keepAlive: Boolean) = AsrSupport.setKeepModelAlive(keepAlive)
+
     fun releaseModel() = AsrSupport.releaseModel()
 }
