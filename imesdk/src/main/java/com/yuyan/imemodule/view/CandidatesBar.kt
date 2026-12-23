@@ -758,13 +758,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                     mMenuRightArrowBtnRight.background = null
                 }
             }
-
-            if (::mCandidatesAdapter.isInitialized) {
-                mCandidatesAdapter.notifyChanged()
-            }
         }
         activeCandNo = 0
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.activeCandidates(activeCandNo)
+        // 上面那段只是切可见性/箭头，候选内容没变；这里统一按 active=0 刷一次即可，
+        // 不再在分支里先按旧高亮号刷一遍（每键白建一次候选快照并解绑重绑可见项）。
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.notifyChanged()
         // 打字态菜单栏是 GONE 的，菜单项不随按键变化，这里不再每键全量刷；
         // 仅空闲态/表情页（菜单可见）才刷菜单栏。
