@@ -30,6 +30,13 @@ object DoublePinYinUtils {
         't' to "r",
         'p' to "k",
     )
+    // 首道双拼：键面把 zh/ch/sh 印在 V/I/E 上。E 同时是韵母 e，
+    // 但单键只会命中简拼（零声母 e 要按两键 ee），所以气泡按声母还原成 sh。
+    val double_pinyin_shoudao = mapOf(
+        'v' to "zh",
+        'i' to "ch",
+        'e' to "sh",
+    )
     val double_pinyin = mapOf(
         'v' to "zh",
         'i' to "ch",
@@ -42,6 +49,7 @@ object DoublePinYinUtils {
         "double_pinyin_ziguang" to double_pinyin_ziguang,
         "double_pinyin_ls17" to double_pinyin_ls17,
         "double_pinyin_gedao" to double_pinyin_gedao,
+        "double_pinyin_shoudao" to double_pinyin_shoudao,
     )
 
     fun getDoublePinYinComposition(rimeSchema: String, composition: String, comment: String): String {
