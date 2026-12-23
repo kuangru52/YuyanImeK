@@ -596,6 +596,9 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
     private var pendingCandidatesRefresh = false
 
+    /** 上一次绑定菜单栏时的语音聆听态，用于感知聆听开始/结束的切换（DiffUtil 不感知实时状态） */
+    private var lastBoundVoiceActive: Boolean? = null
+
     private fun saveBarMenuOrderToDatabase(items: List<SkbFunItem>) {
         try {
             com.yuyan.imemodule.manager.SkbMenuOrderManager.persistBarMenus(items)
@@ -708,6 +711,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             if (::mCandidatesMenuAdapter.isInitialized) {
                 mCandidatesMenuAdapter.items = com.yuyan.imemodule.manager.SkbMenuOrderManager.barMenus()
                 mCandidatesMenuAdapter.notifyChanged()
+                // 聆听态发生切换时，DiffUtil 不会因为实时状态不同而重绑语音条目，这里单独刷一次
+                if (isSpaceVoice != lastBoundVoiceActive) {
+                    lastBoundVoiceActive = isSpaceVoice
+                    mCandidatesMenuAdapter.notifyVoiceItemChanged()
+                }
             }
         } else {
             // 输入状态：隐藏 Logo、花漾字、菜单项；显示候选词；根据左/右手持机模式显示展开/关闭联想按钮在左或右

@@ -278,4 +278,14 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
         mMenuPadding = p
         notifyDataSetChanged()
     }
+
+    /**
+     * 语音聆听态切换后单独刷新语音条目：DiffUtil 按条目内容相等会跳过该 ViewHolder 的重新绑定，
+     * 而“变红 + 呼吸动画”是由 [isVoiceListening] 的实时状态决定的，不走条目数据差异，
+     * 这里显式通知一次，保证聆听态/结束态都能重新套用颜色与动画。
+     */
+    fun notifyVoiceItemChanged() {
+        val pos = items.indexOfFirst { it.skbMenuMode == SkbMenuMode.VoiceInput }
+        if (pos >= 0) notifyItemChanged(pos)
+    }
 }
