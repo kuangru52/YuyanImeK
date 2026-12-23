@@ -53,6 +53,7 @@ object SchemePickerPopup {
             setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(6))
         }
 
@@ -67,25 +68,76 @@ object SchemePickerPopup {
             addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
+        // 方案按两列排布，每个方案是一个胶囊按键；选中项直接整颗胶囊高亮（不再在末尾加 ✓）
+        fun pillBackground(selected: Boolean) = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            if (selected) {
+                setColor(accentColor)
+                setStroke(dp(1), accentColor)
+            } else {
+                setColor(theme.keyBackgroundColor)
+                setStroke(dp(1), (textColor and 0x00FFFFFF) or 0x26000000)
+            }
+        }
+
+        val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        var row: LinearLayout? = null
         options.forEachIndexed { index, label ->
+            if (index % 2 == 0) {
+                row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(5), 0, 0)
+                }
+                grid.addView(
+                    row,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
             val selected = index == selectedIndex
-            val row = TextView(context).apply {
-                // 选中项用主题强调色 + 加粗 + 勾，和设置页里的「已选项」观感一致
-                text = if (selected) "$label  ✓" else label
-                setTextColor(if (selected) accentColor else textColor)
+            val pill = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                setTextColor(if (selected) theme.accentKeyTextColor else textColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 if (selected) typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(11), 0, dp(11))
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                background = pillBackground(selected)
                 setOnClickListener {
                     dismiss()
                     onPick(index)
                 }
             }
-            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val lp = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            }
+            row?.addView(pill, lp)
         }
+        // 方案数为奇数时补一个等宽占位，避免最后一项被拉成整行宽
+        if (options.size % 2 == 1) {
+            row?.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            })
+        }
+        card.addView(
+            grid,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
 
         // 不再提供「取消」：选哪一项就直接按那套方案进键盘，点卡片外部即可收起
-        popup = PopupWindow(card, dp(300), ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+        popup = PopupWindow(card, dp(320), ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = true
             isFocusable = false
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
