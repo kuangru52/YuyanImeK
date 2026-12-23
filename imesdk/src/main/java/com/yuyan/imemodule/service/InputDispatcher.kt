@@ -12,7 +12,19 @@ object InputDispatcher {
         if (schema.isNotEmpty() && (force || getCurrentRimeSchema() != schema)) {
             // 按需挂载方案码表（如笔画 scheme 仅在切换时解压 43MB 码表）
             com.yuyan.imemodule.application.Launcher.instance.ensureSchemeCopied(schema)
-            RimeEngine.selectSchema(schema)
+            var switched = RimeEngine.selectSchema(schema)
+            if (!switched) {
+                // 码表缺失/未部署时引擎会保持旧方案，键面却已经换成新方案——表现就是「助记变了、出字没变」。
+                // 补一次方案文件再选，仍失败就记下现场，方便真机上定位到底是哪套方案没装上。
+                com.yuyan.imemodule.application.Launcher.instance.ensureSchemeCopied(schema)
+                switched = RimeEngine.selectSchema(schema)
+                if (!switched) {
+                    android.util.Log.w(
+                        "InputDispatcher",
+                        "selectSchema 失败: 目标=$schema, 引擎仍在=${getCurrentRimeSchema()}"
+                    )
+                }
+            }
             nativeUpdateImeOption()
         }
     }

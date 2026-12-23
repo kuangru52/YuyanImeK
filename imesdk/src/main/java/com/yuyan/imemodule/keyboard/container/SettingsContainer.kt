@@ -340,8 +340,8 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     /**
      * 长按切换面板里的「小鹤双拼」或「17键」时，弹出对应双拼方案的选择框。
      *
-     * 弹窗沿用「删除自造词」那套（非聚焦 PopupWindow，以键盘视图为中心），
-     * 选完只改偏好并丢掉按旧方案构建的键面，面板原地刷新标签，不打断当前界面。
+     * 弹窗沿用「删除自造词」那套（非聚焦 PopupWindow，以键盘视图为中心）。
+     * 选中哪一项就直接按那套方案进入键盘，不再需要「取消」二次确认。
      *
      * @return true 表示这次长按已被消费
      */
@@ -367,15 +367,13 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     selectedIndex = modes.indexOfFirst { it.first == current }
                 ) { index ->
                     val mode = modes.getOrNull(index)?.first ?: return@show
-                    if (mode != current) {
-                        AppPrefs.getInstance().input.doublePYSchemaMode.setValue(mode)
-                        // 键面换了方案，底层引擎也必须换到对应 schema，
-                        // 否则会出现「键面是 A、出字按 B」的错位
-                        val schemaId = CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + mode
-                        AppPrefs.getInstance().internal.pinyinModeRime.setValue(schemaId)
-                        InputDispatcher.initImeSchema(schemaId, force = true)
-                        onSchemeChanged()
-                    }
+                    AppPrefs.getInstance().input.doublePYSchemaMode.setValue(mode)
+                    // 键面助记、26 键双拼码表、引擎 schema 必须一起换。
+                    // 只换键面不换引擎，就会出现「助记已经改成新方案、出字还是旧方案」的错位。
+                    applySchemeChoice(
+                        InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN,
+                        CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + mode
+                    )
                 }
                 return true
             }
@@ -393,14 +391,10 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     selectedIndex = modes.indexOfFirst { it.first == current }
                 ) { index ->
                     val mode = modes.getOrNull(index)?.first ?: return@show
-                    if (mode != current) {
-                        AppPrefs.getInstance().input.lx17SchemaMode.setValue(mode)
-                        // 乱序17 / 格道17 共用同一套键位格子，但声韵映射不同：
-                        // 只换键面而不换引擎 schema，就会出现「键面写 iang、出字是 ang」
-                        AppPrefs.getInstance().internal.pinyinModeRime.setValue(mode.rimeId)
-                        InputDispatcher.initImeSchema(mode.rimeId, force = true)
-                        onSchemeChanged()
-                    }
+                    AppPrefs.getInstance().input.lx17SchemaMode.setValue(mode)
+                    // 乱序17 / 格道17 共用同一套键位格子，但声韵映射不同：
+                    // 只换键面而不换引擎 schema，就会出现「键面写 iang、出字是 ang」
+                    applySchemeChoice(InputModeSwitcher.MASK_SKB_LAYOUT_LX17, mode.rimeId)
                 }
                 return true
             }
@@ -409,13 +403,21 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     }
 
     /**
-     * 方案改完后：清掉按旧方案构建的键面缓存（双拼助记、17 键键位表都随方案变），
-     * 只保留当前这个切换面板容器，然后原地刷新面板上的方案标签。
+     * 选完方案就地进键盘：关弹窗 → 写偏好 → 换 rime 方案（force）→ 重建键面 → 收起切换面板。
+     *
+     * 走的是和面板里点普通模式完全相同的一条路（[InputModeSwitcher.switchModeForSetting]），
+     * 保证「键面助记 / 双拼码表 / 引擎 schema」永远是同一套方案，不会再出现只换键面的半切换。
      */
-    private fun onSchemeChanged() {
-        KeyboardLoaderUtil.instance.clearKeyboardMap()
-        KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.SETTINGS)
-        post { if (isSelectModeView) showSkbSelelctModeView() }
+    private fun applySchemeChoice(layout: Int, schemaId: String) {
+        SchemePickerPopup.dismiss()
+        val targetType = when (layout) {
+            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> KeyboardManager.KeyboardType.LX17
+            else -> KeyboardManager.KeyboardType.QWERTY
+        }
+        InputModeSwitcher.switchModeForSetting(Pair(layout, schemaId))
+        KeyboardManager.instance.clearNonMainKeyboards(targetType)
+        KeyboardManager.instance.switchKeyboard()
+        inputView.resetToIdleState()
     }
 
     private fun onKeyboardMenuClick(data: SkbFunItem) {

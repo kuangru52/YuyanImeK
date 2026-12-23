@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
-import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.ThemeManager
 
 /**
@@ -85,21 +84,7 @@ object SchemePickerPopup {
             card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
-        val cancel = TextView(context).apply {
-            text = context.getString(R.string.cancel)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            setOnClickListener { dismiss() }
-        }
-        val buttonRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(4), 0, 0)
-            addView(cancel)
-        }
-        card.addView(buttonRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
+        // 不再提供「取消」：选哪一项就直接按那套方案进键盘，点卡片外部即可收起
         popup = PopupWindow(card, dp(300), ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = true
             isFocusable = false

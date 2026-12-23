@@ -81,6 +81,16 @@ class Launcher {
             // 消歧全部交给引擎（等同九键的做法）。这里释放方案文件并触发一次编译。
             ensurePinyin14Deployed()
         }
+        // 26 键双拼的各套方案（小鹤/自然码/ABC/微软/搜狗/紫光/首道…）只差一份 prism：
+        // 老版本升上来的设备上缺哪份，selectSchema 就会静默失败、出字停在旧方案，
+        // 所以按方案名逐份补齐，缺哪个补哪个。
+        if (schema.startsWith(CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY)) {
+            val dictPath = CustomConstant.RIME_DICT_PATH
+            val prism = File(dictPath, "build/$schema.prism.bin")
+            if (!prism.exists() || prism.length() == 0L) {
+                copyFileOrDir(context, "rime", "build/$schema.prism.bin", dictPath, true)
+            }
+        }
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {            val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
             val strokeTable = File(dictPath, "build/stroke.table.bin")

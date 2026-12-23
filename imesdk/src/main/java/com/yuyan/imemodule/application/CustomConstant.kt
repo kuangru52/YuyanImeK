@@ -36,7 +36,7 @@ object CustomConstant {
     fun isLx17Schema(schemaId: String?): Boolean =
         schemaId == SCHEMA_ZH_DOUBLE_LX17 || schemaId == SCHEMA_ZH_DOUBLE_GEADAO
 
-    const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261226
+    const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261228
     const val YUYAN_IME_REPO = "https://github.com/kuangru52/YuyanImeK"
     const val ORIGINAL_YUYAN_REPO = "https://github.com/gurecn/YuyanIme"
     const val XIME_REPO = "https://github.com/ximeiorg/Xime"
