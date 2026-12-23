@@ -197,12 +197,15 @@ object InputFeedbacks {
 
     private fun mapChoiceToFileName(choice: String, effect: SoundEffect? = null): String? {
         return when (choice) {
-            // 默认音效走内置文件：AudioManager.playSoundEffect 要绕 AudioService，
-            // 到手一般晚 20~80ms，还受系统「触摸音」开关影响，是「声音慢半拍」的另一半原因。
+            // 默认音效对齐最新版原版语燕输入法内置四音（res/keypress_*）：
+            // 普通键/空格/删除/回车各用一份，避免走 AudioManager.playSoundEffect
+            // 绕 AudioService 带来的 20~80ms 延迟与系统触摸音开关影响。
             "默认" -> when (effect) {
-                SoundEffect.Delete -> "wx_delete.wav"
-                SoundEffect.Return -> "wx_action.wav"
-                else -> "bd_device_tap.ogg"
+                SoundEffect.Standard -> "yy_standard.wav"
+                SoundEffect.SpaceBar -> "yy_space.wav"
+                SoundEffect.Delete -> "yy_delete.wav"
+                SoundEffect.Return -> "yy_return.wav"
+                else -> "yy_standard.wav"
             }
             "微信点击", "微信默认点击" -> "wx_click.wav"
             "微信空格", "微信空格音效" -> "wx_click.wav"
