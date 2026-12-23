@@ -600,7 +600,8 @@ object DictDecoder {
         if (showComposition.isNotBlank() && candidates.isEmpty()) {
             isAssociate = false
             val filtered = filterRareCandidates(listOf(CandidateListItem("", showComposition)))
-            updateCandidatesValue(mergeEnglishCandidates(filtered, englishItems) + emailItems)
+            val merged = mergeEnglishCandidates(filtered, englishItems)
+            updateCandidatesValue(if (emailItems.isEmpty()) merged else merged + emailItems)
             return
         }
 
@@ -616,7 +617,8 @@ object DictDecoder {
         var filtered = filterCandidatesByStrokeSequence(candidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
         filtered = filterCandidatesByPinyin14Lock(filtered)
-        updateCandidatesValue(mergeEnglishCandidates(filtered, englishItems) + emailItems)
+        val merged = mergeEnglishCandidates(filtered, englishItems)
+        updateCandidatesValue(if (emailItems.isEmpty()) merged else merged + emailItems)
     }
 
     // ---------------- 14 键全拼：已选定的音节（相当于九键 selectPrefix 之后的状态） ----------------

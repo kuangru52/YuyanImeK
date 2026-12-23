@@ -106,6 +106,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var mLlMainKeyboardCard: ViewGroup
     private var mComposingTagContainer: LinearLayout
     private var mComposingView: TextView
+    /** 编码标签主题缓存：主题色没变就不每键重建背景、不重设字号触发重排 */
+    private var composingTagBgColor = Int.MIN_VALUE
+    private var composingTagTextColor = Int.MIN_VALUE
     private lateinit var mRightPaddingKey: ManagedPreference.PInt
     private lateinit var mBottomPaddingKey: ManagedPreference.PInt
     private var mFullDisplayKeyboardBar: FullDisplayKeyboardBar? = null
@@ -1262,13 +1265,19 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     fun updateComposingTagTheme() {
         val activeTheme = ThemeManager.activeTheme
+        val bgColor = activeTheme.composingTagBackgroundColor
+        val textColor = activeTheme.composingTagTextColor
+        // 主题色未变：背景/字号/字体都和上一次一致，跳过重建（避免每键一次 GradientDrawable 分配 + setTextSize 重排）
+        if (bgColor == composingTagBgColor && textColor == composingTagTextColor) return
+        composingTagBgColor = bgColor
+        composingTagTextColor = textColor
         val tagBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(6f)
-            setColor(activeTheme.composingTagBackgroundColor)
+            setColor(bgColor)
         }
         mComposingTagContainer.background = tagBg
-        mComposingView.setTextColor(activeTheme.composingTagTextColor)
+        mComposingView.setTextColor(textColor)
         mComposingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
         mComposingView.typeface = android.graphics.Typeface.DEFAULT
     }
