@@ -301,6 +301,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             }
             // 左上 Logo 往右下滑动：进入左手单手模式
             setupOneHandSwipe(mIvMenuSetting, KeyboardOneHandedMod.LEFT, requireRightward = true)
+            lastLogoKey = null
             updateLogoView()
             mLlContainer = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -772,7 +773,11 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         activeCandNo = 0
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.activeCandidates(activeCandNo)
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.notifyChanged()
-        if (::mCandidatesMenuAdapter.isInitialized) mCandidatesMenuAdapter.notifyChanged()
+        // 打字态菜单栏是 GONE 的，菜单项不随按键变化，这里不再每键全量刷；
+        // 仅空闲态/表情页（菜单可见）才刷菜单栏。
+        if (::mCandidatesMenuAdapter.isInitialized && isEmpty) {
+            mCandidatesMenuAdapter.notifyChanged()
+        }
     }
 
     /**
@@ -795,7 +800,6 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         activeCandNo = 0
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.activeCandidates(activeCandNo)
         if (::mCandidatesAdapter.isInitialized) mCandidatesAdapter.notifyChanged()
-        if (::mCandidatesMenuAdapter.isInitialized) mCandidatesMenuAdapter.notifyChanged()
     }
 
     /**
@@ -856,6 +860,9 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
     private var lastLayoutHeight = -1
     private var lastLayoutFontScale = -1f
     private var lastLayoutTextSize = -1f
+
+    /** 上一次应用的 Logo 签名：主题/Logo 没变就不必每键重复 setImageResource */
+    private var lastLogoKey: String? = null
 
     fun updateLayoutDimensions() {
         val baseHeight = if (height > 0) height else instance.heightForCandidatesArea
@@ -1056,13 +1063,21 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         val ivCandidateLogo = mCandidateLogoView
         if (ivMenu == null && ivCandidateLogo == null) return
 
+        val activeTheme = activeTheme
+
+        // 默认主题 Logo：颜色/资源没变就不必每键重复 setImageResource + 套 tint
+        if (activeTheme.customLogoResId == null && activeTheme.customLogoFilePath.isNullOrEmpty()) {
+            val key = "c:${activeTheme.logoColor}"
+            if (key == lastLogoKey) return
+            lastLogoKey = key
+        }
+
         clearLogoTint(ivMenu)
         clearLogoTint(ivCandidateLogo)
 
-        val activeTheme = activeTheme
-
         if (activeTheme.customLogoResId != null) {
             val resId = activeTheme.customLogoResId!!
+            lastLogoKey = "r:$resId"
             ivMenu?.apply {
                 setImageResource(resId)
                 background = null

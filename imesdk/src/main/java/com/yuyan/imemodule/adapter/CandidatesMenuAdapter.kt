@@ -52,7 +52,6 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             val diffResult = DiffUtil.calculateDiff(MyDiffCallback(field, value))
             field = value
             diffResult.dispatchUpdatesTo(this)
-            notifyDataSetChanged()
         }
     fun swapItems(fromPosition: Int, toPosition: Int) {
         if (fromPosition in items.indices && toPosition in items.indices) {
@@ -272,8 +271,11 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
     }
 
     fun notifyChanged() {
-        itemHeight = (instance.heightForCandidatesArea * 0.8f).toInt()
-        mMenuPadding = (instance.heightForCandidatesArea * 0.05f).toInt()
+        val h = (instance.heightForCandidatesArea * 0.8f).toInt()
+        val p = (instance.heightForCandidatesArea * 0.05f).toInt()
+        if (h == itemHeight && p == mMenuPadding) return
+        itemHeight = h
+        mMenuPadding = p
         notifyDataSetChanged()
     }
 }
