@@ -411,6 +411,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 drawable?.setTint(activeTheme.keyTextColor)
                 applyCircleBackground(this, activeTheme.keyTextColor)
                 layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginStart = dp(10); gravity = Gravity.CENTER_VERTICAL }
+                setOnClickListener { onArrowClick() }
             }
             mCloseAssociateBtnLeft = ImageView(context).apply {
                 isClickable = true
@@ -434,6 +435,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 drawable?.setTint(activeTheme.keyTextColor)
                 applyCircleBackground(this, activeTheme.keyTextColor)
                 layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginEnd = dp(10); gravity = Gravity.CENTER_VERTICAL }
+                setOnClickListener { onArrowClick() }
             }
             // 右上折叠键盘按钮往左下滑动：进入右手单手模式
             setupOneHandSwipe(mMenuRightArrowBtnRight, KeyboardOneHandedMod.RIGHT, requireRightward = false)
@@ -699,10 +701,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
             if (::mMenuRightArrowBtnRight.isInitialized) {
                 mMenuRightArrowBtnRight.visibility = VISIBLE
-                mMenuRightArrowBtnRight.setImageResource(R.drawable.ic_arrow_down_pretty)
-                mMenuRightArrowBtnRight.setOnClickListener { _: View ->
-                    mCvListener.onClickMenu(SkbMenuMode.CloseSKB)
-                }
+                setArrowIcon(mMenuRightArrowBtnRight, R.drawable.ic_arrow_down_pretty)
                 mMenuRightArrowBtnRight.drawable?.setTint(activeTheme.arrowButtonTextColor)
                 mMenuRightArrowBtnRight.background = null
             }
@@ -739,10 +738,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 }
                 if (::mMenuRightArrowBtnLeft.isInitialized) {
                     mMenuRightArrowBtnLeft.visibility = if (isAssoc) GONE else VISIBLE
-                    mMenuRightArrowBtnLeft.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
-                    mMenuRightArrowBtnLeft.setOnClickListener { _: View ->
-                        mCvListener.onClickMenu(SkbMenuMode.CandidatesMore)
-                    }
+                    setArrowIcon(mMenuRightArrowBtnLeft, if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
                     mMenuRightArrowBtnLeft.drawable?.setTint(activeTheme.arrowButtonTextColor)
                     mMenuRightArrowBtnLeft.background = null
                 }
@@ -757,10 +753,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 }
                 if (::mMenuRightArrowBtnRight.isInitialized) {
                     mMenuRightArrowBtnRight.visibility = if (isAssoc) GONE else VISIBLE
-                    mMenuRightArrowBtnRight.setImageResource(if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
-                    mMenuRightArrowBtnRight.setOnClickListener { _: View ->
-                        mCvListener.onClickMenu(SkbMenuMode.CandidatesMore)
-                    }
+                    setArrowIcon(mMenuRightArrowBtnRight, if (isExpanded) R.drawable.ic_arrow_up_pretty else R.drawable.ic_arrow_down_pretty)
                     mMenuRightArrowBtnRight.drawable?.setTint(activeTheme.arrowButtonTextColor)
                     mMenuRightArrowBtnRight.background = null
                 }
@@ -863,6 +856,24 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
     /** 上一次应用的 Logo 签名：主题/Logo 没变就不必每键重复 setImageResource */
     private var lastLogoKey: String? = null
+
+    /** 箭头按钮上一次设置的图标资源：展开状态没变就不必重复 setImageResource */
+    private val arrowIconRes = HashMap<ImageView, Int>()
+
+    private fun setArrowIcon(btn: ImageView, res: Int) {
+        if (arrowIconRes[btn] == res) return
+        arrowIconRes[btn] = res
+        btn.setImageResource(res)
+    }
+
+    /** 箭头点击：空闲态折叠键盘，输入态展开/收起更多候选（监听创建时只挂一次） */
+    private fun onArrowClick() {
+        if (DictDecoder.isCandidatesEmpty) {
+            mCvListener.onClickMenu(SkbMenuMode.CloseSKB)
+        } else {
+            mCvListener.onClickMenu(SkbMenuMode.CandidatesMore)
+        }
+    }
 
     fun updateLayoutDimensions() {
         val baseHeight = if (height > 0) height else instance.heightForCandidatesArea
