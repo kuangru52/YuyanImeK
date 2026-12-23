@@ -23,6 +23,8 @@ import com.yuyan.imemodule.data.theme.ThemeManager
 object SchemePickerPopup {
 
     private var popup: PopupWindow? = null
+    /** 磨砂底要挂在键盘视图上，弱引用避免弹窗对象把键盘生命周期拉住 */
+    private var anchorRef: java.lang.ref.WeakReference<com.yuyan.imemodule.keyboard.InputView>? = null
 
     /**
      * 弹出方案选择框。
@@ -47,6 +49,8 @@ object SchemePickerPopup {
 
         val textColor = theme.keyTextColor
         val accentColor = theme.accentKeyBackgroundColor
+        // 背景模糊开启时：卡片用半透明遮罩 + 高光描边，下面再垫一层真实模糊（见 updatePopupGlassBlur）
+        val glass = com.yuyan.imemodule.utils.GlassPanel.spec(context)
 
         val titleView = TextView(context).apply {
             text = title
@@ -62,8 +66,13 @@ object SchemePickerPopup {
             setPadding(dp(20), dp(16), dp(20), dp(8))
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setColor(theme.keyboardColor)
-                setStroke(dp(1), (textColor and 0x00FFFFFF) or 0x33000000)
+                if (glass.active) {
+                    setColor(glass.maskColor)
+                    setStroke(dp(1), glass.highlightColor)
+                } else {
+                    setColor(theme.keyboardColor)
+                    setStroke(dp(1), (textColor and 0x00FFFFFF) or 0x33000000)
+                }
             }
             addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -75,7 +84,11 @@ object SchemePickerPopup {
                 setColor(accentColor)
                 setStroke(dp(1), accentColor)
             } else {
-                setColor(theme.keyBackgroundColor)
+                // 磨砂底上不能用不透明按键色，否则会把模糊整块盖住
+                setColor(
+                    if (glass.active) (textColor and 0x00FFFFFF) or 0x1F000000
+                    else theme.keyBackgroundColor
+                )
                 setStroke(dp(1), (textColor and 0x00FFFFFF) or 0x26000000)
             }
         }
@@ -137,13 +150,60 @@ object SchemePickerPopup {
         )
 
         // 不再提供「取消」：选哪一项就直接按那套方案进键盘，点卡片外部即可收起
-        popup = PopupWindow(card, dp(320), ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+        val popupWidth = dp(320)
+        popup = PopupWindow(card, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isOutsideTouchable = true
             isFocusable = false
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             elevation = dp(8).toFloat()
+            // 点外部收起时也要把下面的磨砂底一起收掉
+            setOnDismissListener { clearGlassBackdrop() }
         }
-        popup?.showAtLocation(anchor, Gravity.CENTER, 0, 0)
+
+        // 摆到键盘上沿之上，不压键盘：先量出卡片高度，再按屏幕坐标定位
+        val metrics = anchor.resources.displayMetrics
+        card.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(popupWidth, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, android.view.View.MeasureSpec.AT_MOST)
+        )
+        val cardHeight = card.measuredHeight.coerceAtLeast(dp(80))
+        val gap = dp(10)
+        val inputView = anchor as? com.yuyan.imemodule.keyboard.InputView
+        val keyboardTopOnScreen = inputView?.keyboardTopOnScreen() ?: (metrics.heightPixels - popupWidth)
+        var screenTop = keyboardTopOnScreen - cardHeight - gap
+        if (screenTop < dp(24)) screenTop = dp(24)
+        val screenLeft = ((metrics.widthPixels - popupWidth) / 2).coerceAtLeast(0)
+        // 子窗口位置是相对输入法窗口的，换算一次
+        val origin = IntArray(2)
+        anchor.rootView.getLocationOnScreen(origin)
+        val popupX = screenLeft - origin[0]
+        val popupY = screenTop - origin[1]
+        popup?.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY)
+        lastPopupRect = android.graphics.Rect(
+            screenLeft - origin[0],
+            screenTop - origin[1],
+            screenLeft - origin[0] + popupWidth,
+            screenTop - origin[1] + cardHeight
+        )
+
+        if (glass.active) {
+            anchorRef = java.lang.ref.WeakReference(inputView)
+            lastPopupRect?.let { rect ->
+                val corner = (14 * anchor.resources.displayMetrics.density + 0.5f)
+                inputView?.updatePopupGlassBlur(rect, corner)
+            }
+        } else {
+            anchorRef = null
+            lastPopupRect = null
+        }
+    }
+
+    private var lastPopupRect: android.graphics.Rect? = null
+
+    private fun clearGlassBackdrop() {
+        anchorRef?.get()?.updatePopupGlassBlur(null)
+        anchorRef = null
+        lastPopupRect = null
     }
 
     /** 收起弹窗（切换面板重建、键盘收起时调用） */
@@ -154,5 +214,6 @@ object SchemePickerPopup {
             e.printStackTrace()
         }
         popup = null
+        clearGlassBackdrop()
     }
 }

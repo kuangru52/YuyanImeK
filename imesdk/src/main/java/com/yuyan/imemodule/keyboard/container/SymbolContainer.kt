@@ -96,6 +96,17 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         "最近", "经典", "微笑", "爱你", "拥抱", "展示肌肉", "动物", "惊讶", "跳舞", "摊手耸肩", "掀桌子", "反对", "哭泣", "紧张", "方向", "打招呼", "感谢", "加油", "害羞", "生气", "为难", "困了", "玩耍"
     )
 
+    /**
+     * 「最近」分类里是否有记录。为空时整条分类都不显示，
+     * 否则会和第一个分类（笑脸/中文）内容完全重复，看起来像「最近满了」。
+     */
+    private fun hasRecent(type: String): Boolean =
+        DataBaseKT.instance.usedSymbolDao().getCount(type) > 0
+
+    /** 去掉数据表开头那个空的「最近」页（key 为 icon_emojibar_recents） */
+    private fun recentsFiltered(data: Map<Int, List<String>>, drop: Boolean): Map<Int, List<String>> =
+        if (drop) data.filterKeys { it != R.drawable.icon_emojibar_recents } else data
+
     companion object {
         private const val MSG_REPEAT = 3
         private const val REPEAT_INTERVAL = 50L
@@ -419,8 +430,11 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         ivSymbolDelete.visibility = if (isLockSymbol) View.VISIBLE else View.GONE
         (ivSymbolLock.layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, if (isLockSymbol) dp(10) else dp(0), 0)
 
-        // 「最近」和中文、英文等分类一起并排在顶部横排里
-        mVPSymbolsView.adapter = SymbolPagerAdapter(context, EmojiconData.symbolData, mShowType, { symbol, _ ->
+        // 「最近」和中文、英文等分类一起并排在顶部横排里（最近为空时连这条分类一起隐藏）
+        val dropRecents = !hasRecent("symbol")
+        val symbolData = recentsFiltered(EmojiconData.symbolData, dropRecents)
+        val symbolTabs = if (dropRecents) symbolCategoryNames.drop(1) else symbolCategoryNames
+        mVPSymbolsView.adapter = SymbolPagerAdapter(context, symbolData, mShowType, { symbol, _ ->
             onItemClickOperate(symbol)
         }, {
             // 空白处点一下（没有符号的地方）直接回主键盘
@@ -428,7 +442,7 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
                 KeyboardManager.instance.switchKeyboardToMain()
             }
         })
-        mSymbolTabAdapter = BottomTabAdapter(symbolCategoryNames) { pos ->
+        mSymbolTabAdapter = BottomTabAdapter(symbolTabs) { pos ->
             mVPSymbolsView.currentItem = pos
         }
         mRVSymbolCategoryBar.adapter = mSymbolTabAdapter
@@ -450,15 +464,18 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         (ivExprLock.layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, if (isLockExpression) dp(8) else dp(4), 0)
         ivExprLock.requestLayout()
 
-        // 分类（最近 / 笑脸 / 手势 … / 旗帜）统一放顶部横排，底部不再有分类栏
-        mVPSymbolsView.adapter = SymbolPagerAdapter(context, EmojiconData.emojiconData, SymbolMode.Emojicon, { symbol, _ ->
+        // 分类（最近 / 笑脸 / 手势 … / 旗帜）统一放顶部横排，底部不再有分类栏；最近为空时隐藏「最近」
+        val dropRecents = !hasRecent("emoji")
+        val emojiData = recentsFiltered(EmojiconData.emojiconData, dropRecents)
+        val emojiTabs = if (dropRecents) emojiCategories.drop(1) else emojiCategories
+        mVPSymbolsView.adapter = SymbolPagerAdapter(context, emojiData, SymbolMode.Emojicon, { symbol, _ ->
             onItemClickOperate(symbol)
         }, {
             // 和符号面板一致：点在没有表情的空白处直接回主键盘
             KeyboardManager.instance.switchKeyboardToMain()
         })
 
-        mExprTabAdapter = BottomTabAdapter(emojiCategories) { pos ->
+        mExprTabAdapter = BottomTabAdapter(emojiTabs) { pos ->
             mVPSymbolsView.currentItem = pos
         }
         mRVExprCategoryBar.adapter = mExprTabAdapter

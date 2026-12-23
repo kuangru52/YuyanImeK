@@ -127,6 +127,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private var blurListenersRegistered = false
     /** 单手模式两侧圆形按钮各配一个独立模糊窗口，只罩住圆盘本身，不模糊整条侧栏 */
     private val oneHandBlurWindows = mutableListOf<com.yuyan.imemodule.service.ImeGlassBlurWindow>()
+    /** 方案弹窗 / 键盘内轻提示各自的磨砂底：都只有自身大小，跟着面板位置贴着走 */
+    private var popupGlassBlurWindow: com.yuyan.imemodule.service.ImeGlassBlurWindow? = null
     private var oneHandBlurLayoutHooked = false
     /** 模糊开启时键盘卡片的遮罩色（含 alpha），圆形按钮取同款半透明底，让模糊透出来 */
     private var blurMaskArgbForButtons: Int = 0
@@ -355,6 +357,63 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     fun dismissBlurWindow() {
         imeGlassBlurWindow?.dismiss()
+        dismissTransientTip()
+    }
+
+    /**
+     * 方案弹窗下面的磨砂底：面板自己画半透明遮罩，这里在它正下方开一个只有面板大小的模糊窗口，
+     * 模糊面板后面的界面内容——和键盘背景模糊用的是同一套 [com.yuyan.imemodule.service.ImeGlassBlurWindow]。
+     *
+     * @param bounds 面板在输入法窗口坐标系里的矩形，传 null 收起
+     * @param cornerPx 和面板一致的圆角，让模糊区域跟着卡片拐角
+     */
+    fun updatePopupGlassBlur(bounds: android.graphics.Rect?, cornerPx: Float = 0f) {
+        val window = popupGlassBlurWindow ?: if (bounds != null) {
+            com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }
+                .also { popupGlassBlurWindow = it }
+        } else {
+            null
+        }
+        applyPanelGlassBlur(window, bounds, cornerPx)
+    }
+
+    /** 键盘主体在输入法窗口坐标系里的顶部坐标；键盘未布局时返回 0 */
+    fun keyboardTopInWindow(): Int {
+        if (mSkbRoot.height == 0) return 0
+        val loc = IntArray(2)
+        mSkbRoot.getLocationInWindow(loc)
+        return loc[1]
+    }
+
+    /** 键盘主体顶边在屏幕上的 y 坐标；键盘未布局时退回输入法窗口顶边 */
+    fun keyboardTopOnScreen(): Int {
+        val loc = IntArray(2)
+        if (mSkbRoot.height == 0) {
+            rootView.getLocationOnScreen(loc)
+            return loc[1]
+        }
+        mSkbRoot.getLocationOnScreen(loc)
+        return loc[1]
+    }
+
+    private fun applyPanelGlassBlur(
+        window: com.yuyan.imemodule.service.ImeGlassBlurWindow?,
+        bounds: android.graphics.Rect?,
+        cornerPx: Float
+    ) {
+        window ?: return
+        if (bounds == null || bounds.isEmpty) {
+            window.setVisible(false)
+            return
+        }
+        val spec = com.yuyan.imemodule.utils.GlassPanel.spec(context)
+        if (!spec.active) {
+            window.setVisible(false)
+            return
+        }
+        window.configure(true, spec.blurRadiusPx, cornerPx)
+        window.setRegion(bounds)
+        window.setVisible(true)
     }
 
     fun showComposingTag(text: String) {
@@ -372,53 +431,100 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mComposingTagContainer.visibility = GONE
     }
 
-    private var transientTipView: TextView? = null
+    private var transientTipProbe: TextView? = null
     private var transientTipRunnable: Runnable? = null
+    private var transientTipWindow: com.yuyan.imemodule.service.ImeGlassTipWindow? = null
 
     /**
-     * 键盘内的轻提示：直接画在键盘视图中央，到点自动消失。
-     * 不用系统 Toast（部分 ROM 上输入法的 Toast 会被拦掉），也不拦截触摸。
+     * 键盘上方的轻提示（「已切换到…」「已静音 30 分钟」这类），到点自动消失。
+     *
+     * 提示本体不再画在键盘里，而是用 IME 窗口的一个磨砂子窗口摆在键盘上沿之上，
+     * 所以既不会压住按键，背景模糊开启时也跟着有实时模糊。不用系统 Toast（部分 ROM 会拦掉）。
      */
     fun showTransientTip(text: String, durationMs: Long = 1600L) {
+        // 提示只是锦上添花，任何异常都不该把输入法带崩
+        try {
+            doShowTransientTip(text, durationMs)
+        } catch (error: Throwable) {
+            android.util.Log.w("InputView", "showTransientTip failed", error)
+            dismissTransientTip()
+        }
+    }
+
+    private fun doShowTransientTip(text: String, durationMs: Long) {
         if (text.isBlank()) return
         val theme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
         val density = resources.displayMetrics.density
         fun dp2(value: Int): Int = (value * density + 0.5f).toInt()
+        val glass = com.yuyan.imemodule.utils.GlassPanel.spec(context)
 
-        val tv = transientTipView ?: TextView(context).apply {
+        val probe = transientTipProbe ?: TextView(context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = android.view.Gravity.CENTER
+            includeFontPadding = false
             setPadding(dp2(22), dp2(14), dp2(22), dp2(14))
-            isClickable = false
-            isFocusable = false
-            elevation = dp2(8).toFloat()
-        }.also { transientTipView = it }
-
-        tv.setTextColor(theme.keyTextColor)
-        tv.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp2(14).toFloat()
-            setColor(theme.keyboardColor)
-            setStroke(dp2(1), (theme.keyTextColor and 0x00FFFFFF) or 0x33000000)
-        }
-        tv.text = text
-        tv.visibility = VISIBLE
-        if (tv.parent == null) {
-            val lp = RelativeLayout.LayoutParams(
+            // 只用来量文字大小、不挂到视图树上，所以必须自带 LayoutParams，
+            // 否则 TextView.setText 里 checkForRelayout 会 NPE 闪退
+            layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { addRule(RelativeLayout.CENTER_IN_PARENT) }
-            mSkbRoot.addView(tv, lp)
-        } else {
-            tv.bringToFront()
-        }
+            )
+        }.also { transientTipProbe = it }
+        probe.text = text
+        probe.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(
+                resources.displayMetrics.widthPixels,
+                android.view.View.MeasureSpec.AT_MOST
+            ),
+            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+        )
+        val tipWidth = probe.measuredWidth
+        val tipHeight = probe.measuredHeight
 
-        transientTipRunnable?.let { mSkbRoot.removeCallbacks(it) }
+        // 摆到键盘上沿之上：水平跟着键盘居中，垂直留 10dp 间距
+        val kbLoc = IntArray(2)
+        mSkbRoot.getLocationOnScreen(kbLoc)
+        val kbWidth = mSkbRoot.width.coerceAtLeast(resources.displayMetrics.widthPixels)
+        val centerX = kbLoc[0] + kbWidth / 2
+        val left = (centerX - tipWidth / 2).coerceAtLeast(dp2(8))
+        val top = (kbLoc[1] - dp2(10) - tipHeight).coerceAtLeast(dp2(8))
+        // 子窗口的 x/y 是相对输入法窗口的，换算一次
+        val windowOrigin = IntArray(2)
+        rootView.getLocationOnScreen(windowOrigin)
+        val bounds = android.graphics.Rect(
+            left - windowOrigin[0],
+            top - windowOrigin[1],
+            left - windowOrigin[0] + tipWidth,
+            top - windowOrigin[1] + tipHeight
+        )
+
+        val window = transientTipWindow ?: com.yuyan.imemodule.service.ImeGlassTipWindow(context) { this.rootView }
+            .also { transientTipWindow = it }
+        window.show(
+            text = text,
+            bounds = bounds,
+            textColor = theme.keyTextColor,
+            fillColor = if (glass.active) glass.maskColor else theme.keyboardColor,
+            strokeColor = if (glass.active) glass.highlightColor
+            else (theme.keyTextColor and 0x00FFFFFF) or 0x33000000,
+            blurRadiusPx = if (glass.active) glass.blurRadiusPx else 0,
+            cornerPx = dp2(14).toFloat()
+        )
+
+        transientTipRunnable?.let { removeCallbacks(it) }
         val hide = Runnable {
-            transientTipView?.visibility = GONE
+            transientTipWindow?.hide()
             transientTipRunnable = null
         }
         transientTipRunnable = hide
-        mSkbRoot.postDelayed(hide, durationMs)
+        postDelayed(hide, durationMs)
+    }
+
+    /** 键盘收起 / 重建时把提示窗口一起收掉 */
+    fun dismissTransientTip() {
+        transientTipRunnable?.let { removeCallbacks(it) }
+        transientTipRunnable = null
+        transientTipWindow?.hide()
     }
 
     override fun onCandidateChanged() {

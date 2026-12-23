@@ -163,6 +163,8 @@
     <string name="sound_mute_remaining">剩%1$d分</string>
     <string name="sound_mute_started">已静音 30 分钟，到时自动恢复按键音</string>
     <string name="sound_mute_canceled">已取消临时静音</string>
+    <string name="switch_to_traditional_tip">已切换到繁体输入</string>
+    <string name="switch_to_simplified_tip">已切换到简体输入</string>
 
     <string name="enable_ime">启用输入法</string>
     <string name="enable_ime_hint">在“语言和输入法设置”中启用&lt;b>%1$s&lt;/b></string>

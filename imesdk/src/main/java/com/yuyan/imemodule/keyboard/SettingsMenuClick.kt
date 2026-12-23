@@ -105,6 +105,9 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             AppPrefs.getInstance().input.chineseFanTi.setValue(!chineseFanTi)
             InputDispatcher.nativeUpdateImeOption()
             KeyboardManager.instance.switchKeyboard()
+            // 切换后按新状态给个键盘上方的轻提示
+            val tipText = if (chineseFanTi) R.string.switch_to_simplified_tip else R.string.switch_to_traditional_tip
+            inputView.showTransientTip(inputView.context.getString(tipText))
         }
         SkbMenuMode.LockEnglish -> {
             val keyboardLockEnglish = AppPrefs.getInstance().input.keyboardLockEnglish.getValue()
