@@ -366,13 +366,15 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     options = modes.map { ctx.getString(it.second) },
                     selectedIndex = modes.indexOfFirst { it.first == current }
                 ) { index ->
-                    val mode = modes.getOrNull(index)?.first ?: return@show
+                    val picked = modes.getOrNull(index) ?: return@show
+                    val mode = picked.first
                     AppPrefs.getInstance().input.doublePYSchemaMode.setValue(mode)
                     // 键面助记、26 键双拼码表、引擎 schema 必须一起换。
                     // 只换键面不换引擎，就会出现「助记已经改成新方案、出字还是旧方案」的错位。
                     applySchemeChoice(
                         InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN,
-                        CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + mode
+                        CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY + mode,
+                        ctx.getString(picked.second)
                     )
                 }
                 return true
@@ -390,11 +392,16 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                     options = modes.map { ctx.getString(it.second) },
                     selectedIndex = modes.indexOfFirst { it.first == current }
                 ) { index ->
-                    val mode = modes.getOrNull(index)?.first ?: return@show
+                    val picked = modes.getOrNull(index) ?: return@show
+                    val mode = picked.first
                     AppPrefs.getInstance().input.lx17SchemaMode.setValue(mode)
                     // 乱序17 / 格道17 共用同一套键位格子，但声韵映射不同：
                     // 只换键面而不换引擎 schema，就会出现「键面写 iang、出字是 ang」
-                    applySchemeChoice(InputModeSwitcher.MASK_SKB_LAYOUT_LX17, mode.rimeId)
+                    applySchemeChoice(
+                        InputModeSwitcher.MASK_SKB_LAYOUT_LX17,
+                        mode.rimeId,
+                        ctx.getString(picked.second)
+                    )
                 }
                 return true
             }
@@ -403,12 +410,15 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     }
 
     /**
-     * 选完方案就地进键盘：关弹窗 → 写偏好 → 换 rime 方案（force）→ 重建键面 → 收起切换面板。
+     * 选完方案就地进键盘：关弹窗 → 写偏好 → 换 rime 方案（force）→ 重建键面 → 收起切换面板 → 提示所选项。
      *
      * 走的是和面板里点普通模式完全相同的一条路（[InputModeSwitcher.switchModeForSetting]），
      * 保证「键面助记 / 双拼码表 / 引擎 schema」永远是同一套方案，不会再出现只换键面的半切换。
+     *
+     * [schemeLabel] 是给用户看的方案名（如「格道17」），回到主键盘后用键盘内轻提示显示，
+     * 和「静音30分」用的是同一套 [InputView.showTransientTip]，不用系统 Toast。
      */
-    private fun applySchemeChoice(layout: Int, schemaId: String) {
+    private fun applySchemeChoice(layout: Int, schemaId: String, schemeLabel: String) {
         SchemePickerPopup.dismiss()
         val targetType = when (layout) {
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> KeyboardManager.KeyboardType.LX17
@@ -418,6 +428,9 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         KeyboardManager.instance.clearNonMainKeyboards(targetType)
         KeyboardManager.instance.switchKeyboard()
         inputView.resetToIdleState()
+        inputView.showTransientTip(
+            inputView.context.getString(R.string.scheme_switched_tip, schemeLabel)
+        )
     }
 
     private fun onKeyboardMenuClick(data: SkbFunItem) {
