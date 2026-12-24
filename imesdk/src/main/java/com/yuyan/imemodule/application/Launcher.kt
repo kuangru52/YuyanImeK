@@ -56,6 +56,29 @@ class Launcher {
     }
 
     /**
+     * 外置方案资产按版本号刷新：版本落后或文件缺失时从 APK 资产覆盖拷贝。
+     * 旧逻辑只判断文件存不存在，存在就跳过，导致 p14/gedao/shoudao 的 yaml、prism 改了之后
+     * 老安装一直跑旧方案（典型：pinyin14.schema.yaml 缺挂 yuyan_translator，个性化短语呼不出）。
+     */
+    @Synchronized
+    private fun ensureExternalSchemeAssets() {
+        try {
+            val dictPath = CustomConstant.RIME_DICT_PATH
+            val schemePref = AppPrefs.getInstance().internal.schemeAssetVersion
+            val stale = schemePref.getValue() < CustomConstant.CURRENT_RIME_SCHEMA_ASSET_VERSION
+            for (name in EXTERNAL_SCHEMA_FILES) {
+                val target = File(dictPath, "build/$name")
+                if (!target.exists() || target.length() == 0L || stale) {
+                    copyFileOrDir(context, "rime", "build/$name", dictPath, stale)
+                }
+            }
+            if (stale) schemePref.setValue(CustomConstant.CURRENT_RIME_SCHEMA_ASSET_VERSION)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /**
      * 按需方案挂载与解压：当用户切换至笔画或其他拓展方案时，按需懒解压对应码表。
      * 音节表 stroke.prism.bin 与词表 stroke.table.bin 必须成对：prism 决定音节编号，
      * table 按同一套编号存字词。历史上有一版把 prism 换成了 945KB 的精简版，编号与
@@ -191,6 +214,8 @@ class Launcher {
             DataBaseKT.instance.sideSymbolDao().getAllSideSymbolPinyin()  // 提前在子线程创建并初始化数据库
             com.yuyan.imemodule.manager.SkbMenuOrderManager.ensureDefaultBarMenus()  // 老用户补上工具栏里的语音输入
             ensureDictCopied()
+            // 外置方案(yaml/prism)按版本号刷新旧安装残留，避免升级后还跑旧方案配置
+            ensureExternalSchemeAssets()
             // 笔画码表体积大，先在子线程补齐，避免首次切到笔画键盘时在主线程拷 40MB 卡顿
             ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
             // 14 键方案的 prism 也要在这里编一次，否则引擎找不到 prism 会退回普通全拼
@@ -212,6 +237,17 @@ class Launcher {
         /** 上游原版 stroke.prism.bin 约 11MB；过小是残缺精简版，过大是老版本 40MB 那份，都要重放 */
         private const val STROKE_PRISM_MIN_SIZE = 9L * 1024 * 1024
         private const val STROKE_PRISM_MAX_SIZE = 20L * 1024 * 1024
+
+        /**
+         * 外置方案资产（不在 .so 内嵌、随 APK 资产下发的 yaml/prism）。
+         * 这些文件历史上只在缺失/为空时拷贝，老安装上旧方案配置不会被刷新，
+         * 改动其中任意一份都要把 [CustomConstant.CURRENT_RIME_SCHEMA_ASSET_VERSION] 加 1。
+         */
+        private val EXTERNAL_SCHEMA_FILES = listOf(
+            "pinyin14.prism.bin", "pinyin14.schema.yaml",
+            "double_pinyin_gedao.prism.bin", "double_pinyin_gedao.schema.yaml",
+            "double_pinyin_shoudao.prism.bin", "double_pinyin_shoudao.schema.yaml"
+        )
 
         @SuppressLint("StaticFieldLeak")
         val instance = Launcher()
