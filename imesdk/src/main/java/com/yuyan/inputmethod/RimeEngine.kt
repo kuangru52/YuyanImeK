@@ -43,7 +43,7 @@ object RimeEngine {
     /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
     private const val P14_UI_PAGE = 100
     /** 14 键：多音节查询时补到词后的首音节裸单字上限 */
-    private const val P14_SUPPLEMENT_SINGLE = 8
+    private const val P14_SUPPLEMENT_SINGLE = 18
     /** 14 键：首音节单字插到前几个整词之后，保证首屏可见 */
     private const val P14_WORD_BLOCK = 6
     private var charCase = 0x0000
@@ -115,12 +115,18 @@ object RimeEngine {
         val list = queryCandidates(code)
         p14Inputs = mutableListOf(code)
         p14Composition = Pinyin14Codec.composition(code, list.firstOrNull()?.comment ?: "")
-        val main = list.mapIndexedNotNull { i, item ->
+        val head = code.substringBefore('\'')
+        val typedSylCount = Pinyin14Splitter.segment(head).size
+        val rawMain = list.mapIndexedNotNull { i, item ->
             if (isP14Candidate(item.text)) Triple(item.text, 0, i) else null
         }
+        // 引擎复用 26 键主词库，折叠码有歧义时会回出尾音节不符的长词/人名/诗句
+        // （li'dao 混入理发、李大鹏、李杜诗篇…）。这里按候选读音折叠回合并码做音节对齐校验。
+        val main = rawMain.filter { p14WordPasses(head, typedSylCount, list[it.third].comment) }
+        // 校验后一条不剩（多为读音读不到）时别清空候选，维持引擎原样
+        val mainValid = main.ifEmpty { rawMain }
         // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），
         // 这里单独查一次首音节码，把首音节单字补到前几个整词之后，保证能逐字选自造词。
-        val head = code.substringBefore('\'')
         val syls = Pinyin14Splitter.segment(head)
         val supplement: List<Triple<String, Int, Int>>
         if (syls.size >= 2) {
@@ -129,7 +135,7 @@ object RimeEngine {
                 p14SupplementCache.second
             } else {
                 val firstList = queryCandidates(prefix)
-                val existing = main.mapTo(HashSet()) { it.first }
+                val existing = mainValid.mapTo(HashSet()) { it.first }
                 val entries = ArrayList<Triple<String, Int, Int>>()
                 var added = 0
                 firstList.forEachIndexed { i, item ->
@@ -148,8 +154,22 @@ object RimeEngine {
             p14SupplementCache = "" to emptyList()
             supplement = emptyList()
         }
-        p14Merged = if (supplement.isEmpty()) main else
-            main.take(P14_WORD_BLOCK) + supplement + main.drop(P14_WORD_BLOCK)
+        p14Merged = if (supplement.isEmpty()) mainValid else
+            mainValid.take(P14_WORD_BLOCK) + supplement + mainValid.drop(P14_WORD_BLOCK)
+    }
+
+    /**
+     * 14 键整词候选的音节对齐校验。
+     * 候选读音（comment）折叠回合并码后，音节数不得多于键入；音节数与键入相同时折叠码必须逐位一致。
+     * 读不到读音（comment 为空）的候选保守保留，避免误删。
+     */
+    private fun p14WordPasses(head: String, typedSylCount: Int, comment: String): Boolean {
+        val parts = comment.split(' ', '\'').filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return true
+        if (parts.size > typedSylCount) return false
+        val candFolded = parts.joinToString("") { Pinyin14Codec.merged(it) }
+        if (parts.size == typedSylCount) return candFolded == head
+        return candFolded.startsWith(head) || head.startsWith(candFolded)
     }
 
     /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
