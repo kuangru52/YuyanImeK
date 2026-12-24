@@ -43,8 +43,6 @@ object RimeEngine {
     private const val MAX_P14_READINGS = 16
     /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
     private const val P14_UI_PAGE = 100
-    /** 14 键：多音节查询时补到词后的首音节裸单字上限（引擎前缀单字 + 本地注音表兜底合计） */
-    private const val P14_SUPPLEMENT_SINGLE = 32
     /** 14 键：首音节单字插到前几个整词之后，保证首屏可见 */
     private const val P14_WORD_BLOCK = 6
     private var charCase = 0x0000
@@ -129,9 +127,9 @@ object RimeEngine {
         val main = rawMain.filter { p14WordPasses(head, typedSylCount, list[it.third].comment) }
         // 校验后一条不剩（多为读音读不到）时别清空候选，维持引擎原样
         val mainValid = main.ifEmpty { rawMain }
-        // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），
-        // 这里补首音节单字：引擎前缀查询能回的先走引擎；不够的用本地注音表按字频顺序兜底，
-        // 兜底单字直接上屏，不回引擎。
+        // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），这里补首音节单字。
+        // 单字优先取自 rime 主词库（引擎前缀查询，按词频排名）；本地 8105 注音表只在开启「规范汉字过滤」时才兜底补字，
+        // 全部字库（默认）模式下不引入该表。兜底单字直接上屏，不回引擎。
         val syls = Pinyin14Splitter.segment(head)
         val supplement: List<Triple<String, Int, Int>>
         if (syls.size >= 2) {
@@ -146,32 +144,35 @@ object RimeEngine {
                 val existing = mainValid.mapTo(HashSet()) { it.first }
                 // 折叠段对应的全部真实音节（一个格内合并码可能有多种读法，如 lu → li / lu）
                 val sylSet = Pinyin14Codec.syllablesOfFolded(prefix).toHashSet()
-                val primary = Pinyin14Codec.readings(head, 1).firstOrNull()?.substringBefore('\'')
-                // 主读法排前，其余读法在后
-                val orderedSyls = buildList<String> {
-                    if (!primary.isNullOrEmpty() && primary in sylSet) add(primary)
-                    sylSet.forEach { if (it != primary) add(it) }
-                }
                 val entries = ArrayList<Triple<String, Int, Int>>()
-                // 本地注音表按字频顺序兜底（主读法先，其余读法后）
-                PinyinDict.ensureLoaded(Launcher.instance.context)
-                for (syl in orderedSyls) {
-                    for (ch in PinyinDict.orderedChars(syl)) {
-                        if (entries.size >= P14_SUPPLEMENT_SINGLE) break
-                        val text = ch.toString()
-                        if (text in existing) continue
-                        entries.add(Triple(text, 2, -1))
-                        existing.add(text)
-                    }
-                    if (entries.size >= P14_SUPPLEMENT_SINGLE) break
-                }
-                // 引擎前缀查询能回、但本地表没有的单字，按音节集合过滤后补上
+                // 变体 1：引擎前缀查询回的主词库单字，按引擎排名优先。不设人工条数上限，
+                // 与 9 键一致：引擎回多少合格单字就补多少，其余靠候选翻页取。
                 firstList.forEachIndexed { i, item ->
-                    if (entries.size >= P14_SUPPLEMENT_SINGLE) return@forEachIndexed
                     if (item.text.length != 1 || !isP14Candidate(item.text) || item.text in existing) return@forEachIndexed
                     if (item.comment.isNotEmpty() && item.comment !in sylSet) return@forEachIndexed
                     entries.add(Triple(item.text, 1, i))
                     existing.add(item.text)
+                }
+                // 变体 2：本地 8105 注音表兜底。仅在开启规范汉字过滤（非「全部字库」）时启用；
+                // 默认全部字库模式下不查这张表，单字全部来自引擎主词库。
+                val charFilterOn = AppPrefs.getInstance().input.chineseCharFilterMode.getValue() !=
+                    com.yuyan.imemodule.prefs.behavior.ChineseCharFilterMode.ALL
+                if (charFilterOn) {
+                    val primary = Pinyin14Codec.readings(head, 1).firstOrNull()?.substringBefore('\'')
+                    // 主读法排前，其余读法在后
+                    val orderedSyls = buildList<String> {
+                        if (!primary.isNullOrEmpty() && primary in sylSet) add(primary)
+                        sylSet.forEach { if (it != primary) add(it) }
+                    }
+                    PinyinDict.ensureLoaded(Launcher.instance.context)
+                    for (syl in orderedSyls) {
+                        for (ch in PinyinDict.orderedChars(syl)) {
+                            val text = ch.toString()
+                            if (text in existing) continue
+                            entries.add(Triple(text, 2, -1))
+                            existing.add(text)
+                        }
+                    }
                 }
                 p14SupplementCache = prefix to entries
                 entries
