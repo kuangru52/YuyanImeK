@@ -31,6 +31,7 @@ engine:
     - punct_segmentor
     - fallback_segmentor
   translators:
+    - yuyan_translator
     - punct_translator
     - echo_translator
     - script_translator
@@ -60,3 +61,6 @@ translator:
   spelling_hints: 100
 echo_translator:
   option_name: echo
+yuyan_translator:
+  initial_quality: 1.0
+  shortcut_quality: 1.1
