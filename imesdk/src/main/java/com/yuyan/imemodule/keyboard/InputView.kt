@@ -1312,7 +1312,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
 
         when (mode) {
-            PopupMenuMode.Text -> if (SymbolPreset.containsKey(value)) commitPairSymbol(value) else commitText(value)
+            PopupMenuMode.Text -> {
+                clearStaleAssociationIfNeeded()
+                if (SymbolPreset.containsKey(value)) commitPairSymbol(value) else commitText(value)
+            }
             PopupMenuMode.SwitchIME -> InputMethodUtil.showPicker()
             PopupMenuMode.EMOJI -> onSettingsMenuClick(SkbMenuMode.Emojicon)
             PopupMenuMode.EnglishCell -> {
@@ -1427,6 +1430,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if(sKey.isUserDefKey)processUserDefKey(keyCode, sKey.keyLabel)
         else if(sKey.isUniStrKey){
             if (!DictDecoder.isAssociate && !DictDecoder.isCandidatesEmpty && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
+            clearStaleAssociationIfNeeded()
             sKey.label.takeIf(String::isNotEmpty)?.let {
                 if (SymbolPreset.containsKey(it)) commitPairSymbol(it) else commitText(it)
             }
@@ -1708,6 +1712,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             else -> {
                 if(label.isNotEmpty()){
+                    clearStaleAssociationIfNeeded()
                     if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
                 }
             }
@@ -1756,6 +1761,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             label.isNotEmpty() -> {
                 if (!DictDecoder.isCandidatesEmpty && !DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) chooseAndUpdate()
+                clearStaleAssociationIfNeeded()
                 if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
                 true
             }
@@ -1766,6 +1772,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     fun resetToIdleState() {
         resetCandidateWindow()
         if (hasSelectionAll) hasSelectionAll = false
+    }
+
+    /** 显式提交标点/符号（非选词）前，若当前展示的是上一轮残留的联想词，先清掉，避免随后按空格把过时联想词误上屏 */
+    private fun clearStaleAssociationIfNeeded() {
+        if (DictDecoder.isAssociate) resetCandidateWindow()
     }
 
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
