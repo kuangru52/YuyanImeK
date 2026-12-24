@@ -163,6 +163,10 @@ object Pinyin14Codec {
     /** 合并码 → 排第一的那条读数（分词 ' 原样保留） */
     fun reading(code: String): String = readings(code, 1).firstOrNull() ?: ""
 
+    /** 一个合并段（折叠码）对应的全部真实音节，按常用度排；无则空表 */
+    fun syllablesOfFolded(folded: String): List<String> =
+        codeToSyllables[folded] ?: emptyList()
+
     /**
      * 预编辑里显示的拼音串，和九键同一种写法：
      * 取首选候选的读音（引擎给的 comment，段间用 '），按每段实际打了几格做截断，

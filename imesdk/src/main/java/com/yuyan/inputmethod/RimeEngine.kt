@@ -5,6 +5,7 @@ import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.getEffectiveUnicodeChar
+import com.yuyan.imemodule.utils.PinyinDict
 import com.yuyan.inputmethod.core.CandidateListItem
 import com.yuyan.inputmethod.core.Rime
 import com.yuyan.inputmethod.data.InputKey
@@ -42,8 +43,8 @@ object RimeEngine {
     private const val MAX_P14_READINGS = 16
     /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
     private const val P14_UI_PAGE = 100
-    /** 14 键：多音节查询时补到词后的首音节裸单字上限 */
-    private const val P14_SUPPLEMENT_SINGLE = 18
+    /** 14 键：多音节查询时补到词后的首音节裸单字上限（引擎前缀单字 + 本地注音表兜底合计） */
+    private const val P14_SUPPLEMENT_SINGLE = 32
     /** 14 键：首音节单字插到前几个整词之后，保证首屏可见 */
     private const val P14_WORD_BLOCK = 6
     private var charCase = 0x0000
@@ -61,6 +62,8 @@ object RimeEngine {
     private var p14Inputs: MutableList<String> = mutableListOf()
     /** 首音节裸单字缓存：前缀码 → 补进候选的 (文本, 变体, 引擎下标) */
     private var p14SupplementCache: Pair<String, List<Triple<String, Int, Int>>> = "" to emptyList()
+    /** 选中首音节兜底单字后需要保留的尾段合并码（用于续打造词，如 li'dao 选「李」后保留 dao） */
+    private var p14Tail: String = ""
     /** 预编辑显示的拼音串（首选候选读音按键入段截断，写法与九键一致） */
     private var p14Composition: String = ""
 
@@ -76,6 +79,7 @@ object RimeEngine {
         p14Inputs = mutableListOf()
         p14SupplementCache = "" to emptyList()
         p14Composition = ""
+        p14Tail = ""
     }
 
     /** 把整串拼音重新灌进引擎（先清空组合，避免残留编码） */
@@ -126,25 +130,48 @@ object RimeEngine {
         // 校验后一条不剩（多为读音读不到）时别清空候选，维持引擎原样
         val mainValid = main.ifEmpty { rawMain }
         // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），
-        // 这里单独查一次首音节码，把首音节单字补到前几个整词之后，保证能逐字选自造词。
+        // 这里补首音节单字：引擎前缀查询能回的先走引擎；不够的用本地注音表按字频顺序兜底，
+        // 兜底单字直接上屏，不回引擎。
         val syls = Pinyin14Splitter.segment(head)
         val supplement: List<Triple<String, Int, Int>>
         if (syls.size >= 2) {
-            val prefix = head.substring(0, syls[0].length)
+            // 首音节吃掉了几个合并键（按真实音节长度会错位，如 zhang 折叠后是 zagh 4 键）
+            val firstKeys = Pinyin14Splitter.options(head).firstOrNull()?.keys ?: syls[0].length
+            val prefix = head.substring(0, firstKeys)
+            p14Tail = head.substring(firstKeys)
             supplement = if (p14SupplementCache.first == prefix) {
                 p14SupplementCache.second
             } else {
                 val firstList = queryCandidates(prefix)
                 val existing = mainValid.mapTo(HashSet()) { it.first }
+                // 折叠段对应的全部真实音节（一个格内合并码可能有多种读法，如 lu → li / lu）
+                val sylSet = Pinyin14Codec.syllablesOfFolded(prefix).toHashSet()
+                val primary = Pinyin14Codec.readings(head, 1).firstOrNull()?.substringBefore('\'')
+                // 主读法排前，其余读法在后
+                val orderedSyls = buildList<String> {
+                    if (!primary.isNullOrEmpty() && primary in sylSet) add(primary)
+                    sylSet.forEach { if (it != primary) add(it) }
+                }
                 val entries = ArrayList<Triple<String, Int, Int>>()
-                var added = 0
-                firstList.forEachIndexed { i, item ->
-                    if (added >= P14_SUPPLEMENT_SINGLE) return@forEachIndexed
-                    if (item.text.length == 1 && isP14Candidate(item.text) && item.text !in existing) {
-                        entries.add(Triple(item.text, 1, i))
-                        existing.add(item.text)
-                        added++
+                // 本地注音表按字频顺序兜底（主读法先，其余读法后）
+                PinyinDict.ensureLoaded(Launcher.instance.context)
+                for (syl in orderedSyls) {
+                    for (ch in PinyinDict.orderedChars(syl)) {
+                        if (entries.size >= P14_SUPPLEMENT_SINGLE) break
+                        val text = ch.toString()
+                        if (text in existing) continue
+                        entries.add(Triple(text, 2, -1))
+                        existing.add(text)
                     }
+                    if (entries.size >= P14_SUPPLEMENT_SINGLE) break
+                }
+                // 引擎前缀查询能回、但本地表没有的单字，按音节集合过滤后补上
+                firstList.forEachIndexed { i, item ->
+                    if (entries.size >= P14_SUPPLEMENT_SINGLE) return@forEachIndexed
+                    if (item.text.length != 1 || !isP14Candidate(item.text) || item.text in existing) return@forEachIndexed
+                    if (item.comment.isNotEmpty() && item.comment !in sylSet) return@forEachIndexed
+                    entries.add(Triple(item.text, 1, i))
+                    existing.add(item.text)
                 }
                 p14SupplementCache = prefix to entries
                 entries
@@ -152,6 +179,7 @@ object RimeEngine {
             p14Inputs.add(prefix)
         } else {
             p14SupplementCache = "" to emptyList()
+            p14Tail = ""
             supplement = emptyList()
         }
         p14Merged = if (supplement.isEmpty()) mainValid else
@@ -317,6 +345,28 @@ object RimeEngine {
         if (isP14Mode() && p14Merged.isNotEmpty()) {
             val entry = p14Merged.getOrNull(index) ?: return null
             val variant = entry.second
+            // 首音节兜底单字（引擎前缀变体 1 / 本地注音表变体 2）：直接上屏，不回引擎；
+            // 若还有尾段（如 li'dao 选「李」后剩 dao），保留尾段续打，便于再选第二个字组成自造词。
+            if (variant == 1 || variant == 2) {
+                val chosen = entry.first
+                val tail = p14Tail
+                keyRecordStack.clear()
+                rawTyped.setLength(0)
+                Rime.clearComposition()
+                preCommitText = chosen
+                if (tail.isNotEmpty()) {
+                    p14Code.setLength(0)
+                    p14Code.append(tail)
+                    syncP14()
+                    showCandidates = p14Merged.map { CandidateListItem("", it.first) }
+                    showComposition = p14Composition.ifBlank { Rime.compositionText }
+                } else {
+                    showComposition = ""
+                    showCandidates = emptyList()
+                    clearP14()
+                }
+                return preCommitText
+            }
             val engineIndex = entry.third
             p14Inputs.getOrNull(variant)?.let { setEngineInput(it) }
             Rime.selectCandidate(engineIndex)
