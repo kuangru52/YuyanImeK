@@ -11,6 +11,7 @@ import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
 import com.yuyan.inputmethod.util.Pinyin14Codec
+import com.yuyan.imemodule.utils.Pinyin14Splitter
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
@@ -39,12 +40,12 @@ object RimeEngine {
      * 每条读数的取证页同步收窄，总候选拷贝量和原来基本持平。
      */
     private const val MAX_P14_READINGS = 16
-    /** 14 键：试读音时一页候选条数（只用来取前几条做合并，越小越快；按读数条数摊薄） */
-    private const val P14_PROBE_PAGE = 12
-    /** 14 键：所有读音合计取多少条候选来合并，摊到每条读数上 */
-    private const val P14_PROBE_BUDGET = 36
     /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
     private const val P14_UI_PAGE = 100
+    /** 14 键：多音节查询时补到词后的首音节裸单字上限 */
+    private const val P14_SUPPLEMENT_SINGLE = 8
+    /** 14 键：首音节单字插到前几个整词之后，保证首屏可见 */
+    private const val P14_WORD_BLOCK = 6
     private var charCase = 0x0000
 
     // ── 14 键全拼（合并键）状态 ───────────────────────────────────────────
@@ -57,7 +58,9 @@ object RimeEngine {
     /** 合并候选：(文本, 变体下标, 该变体内的引擎候选下标) */
     private var p14Merged: List<Triple<String, Int, Int>> = emptyList()
     /** 各变体实际送进引擎的拼音串 */
-    private var p14Inputs: List<String> = emptyList()
+    private var p14Inputs: MutableList<String> = mutableListOf()
+    /** 首音节裸单字缓存：前缀码 → 补进候选的 (文本, 变体, 引擎下标) */
+    private var p14SupplementCache: Pair<String, List<Triple<String, Int, Int>>> = "" to emptyList()
     /** 预编辑显示的拼音串（首选候选读音按键入段截断，写法与九键一致） */
     private var p14Composition: String = ""
 
@@ -70,7 +73,8 @@ object RimeEngine {
     private fun clearP14() {
         p14Code.setLength(0)
         p14Merged = emptyList()
-        p14Inputs = emptyList()
+        p14Inputs = mutableListOf()
+        p14SupplementCache = "" to emptyList()
         p14Composition = ""
     }
 
@@ -109,11 +113,43 @@ object RimeEngine {
         }
         Rime.setPageSize(P14_UI_PAGE)
         val list = queryCandidates(code)
-        p14Inputs = listOf(code)
+        p14Inputs = mutableListOf(code)
         p14Composition = Pinyin14Codec.composition(code, list.firstOrNull()?.comment ?: "")
-        p14Merged = list.mapIndexedNotNull { i, item ->
+        val main = list.mapIndexedNotNull { i, item ->
             if (isP14Candidate(item.text)) Triple(item.text, 0, i) else null
         }
+        // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），
+        // 这里单独查一次首音节码，把首音节单字补到前几个整词之后，保证能逐字选自造词。
+        val head = code.substringBefore('\'')
+        val syls = Pinyin14Splitter.segment(head)
+        val supplement: List<Triple<String, Int, Int>>
+        if (syls.size >= 2) {
+            val prefix = head.substring(0, syls[0].length)
+            supplement = if (p14SupplementCache.first == prefix) {
+                p14SupplementCache.second
+            } else {
+                val firstList = queryCandidates(prefix)
+                val existing = main.mapTo(HashSet()) { it.first }
+                val entries = ArrayList<Triple<String, Int, Int>>()
+                var added = 0
+                firstList.forEachIndexed { i, item ->
+                    if (added >= P14_SUPPLEMENT_SINGLE) return@forEachIndexed
+                    if (item.text.length == 1 && isP14Candidate(item.text) && item.text !in existing) {
+                        entries.add(Triple(item.text, 1, i))
+                        existing.add(item.text)
+                        added++
+                    }
+                }
+                p14SupplementCache = prefix to entries
+                entries
+            }
+            p14Inputs.add(prefix)
+        } else {
+            p14SupplementCache = "" to emptyList()
+            supplement = emptyList()
+        }
+        p14Merged = if (supplement.isEmpty()) main else
+            main.take(P14_WORD_BLOCK) + supplement + main.drop(P14_WORD_BLOCK)
     }
 
     /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
