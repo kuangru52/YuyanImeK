@@ -201,9 +201,17 @@ object RimeEngine {
         return candFolded.startsWith(head) || head.startsWith(candFolded)
     }
 
-    /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
+    /**
+     * 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选。
+     * 汉字范围与 DictDecoder.isChineseChar 保持一致：除基本区 U+4E00–9FFF 外，
+     * 还要收扩展A(U+3400–4DBF)、兼容表意文字(U+F900–FAFF)、扩展B(U+20000–323AF)，
+     * 否则 14 键会把引擎回出的生僻扩展区单字（㗚㓯㒿㔏 这类）误当成非汉字丢掉。
+     */
     private fun isP14Candidate(text: String): Boolean =
-        text.any { it in '\u4e00'..'\u9fff' }
+        text.any { code ->
+            code.code in 0x4E00..0x9FFF || code.code in 0x3400..0x4DBF ||
+                code.code in 0xF900..0xFAFF || code.code in 0x20000..0x323AF
+        }
 
     /** 引擎算式扫描结果 */
     sealed interface ExpressionResponse {
