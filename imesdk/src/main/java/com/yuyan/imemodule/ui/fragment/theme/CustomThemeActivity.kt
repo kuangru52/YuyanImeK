@@ -201,7 +201,6 @@ class CustomThemeActivity : AppCompatActivity() {
         return when (skbLayout) {
             InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "中文9键"
             InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN -> "拼音全键"
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> "14键全拼"
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "乱序17"
             InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> "笔画键盘"
             else -> "拼音全键"
@@ -267,13 +266,12 @@ class CustomThemeActivity : AppCompatActivity() {
     private val btnKeyboardCapsule: TextView by lazy {
         val defaultName = getCurrentKeyboardName()
         createCapsuleButton(defaultName) { anchorView ->
-            val options = arrayOf("中文9键", "拼音全键", "14键全拼", "乱序17", "笔画键盘")
+            val options = arrayOf("中文9键", "拼音全键", "乱序17", "笔画键盘")
             showCapsuleDropdown(anchorView, options) { selectedTitle ->
                 btnKeyboardCapsule.text = selectedTitle
                 val skbMode = when (selectedTitle) {
                     "中文9键" -> InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
                     "拼音全键" -> InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
-                    "14键全拼" -> InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
                     "乱序17" -> InputModeSwitcher.MASK_SKB_LAYOUT_LX17
                     "笔画键盘" -> InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
                     else -> InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN

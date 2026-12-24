@@ -79,19 +79,6 @@ class PopupComponent private constructor(){
 
     fun showKeyboard(label: String, labelSmall: String, bounds: Rect) {
         showingEntryUi?.setText("") ?: showPopup("", bounds)
-        // 14 键全拼「一格两字母」：把两个字母各自的大小写候选合并成一排（q Q w W）
-        val mergeTokens = label.trim().split(" ")
-            .filter { it.length == 1 && it[0].isLetter() }
-        if (mergeTokens.size >= 2) {
-            val merged = ArrayList<String>(mergeTokens.size * 2)
-            for (token in mergeTokens) {
-                val preset = PopupPreset[token] ?: PopupPreset[token.lowercase()]
-                    ?: arrayOf(token.lowercase(), token.uppercase())
-                for (item in preset) if (!merged.contains(item)) merged.add(item)
-            }
-            reallyShowKeyboard(merged.toTypedArray(), bounds)
-            return
-        }
         val isLx17Key = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
                         (label in arrayOf("HP", "SH", "ZH", "B", "oXv", "MS", "L", "D", "Y", "WZ", "JK", "NR", "CH", "Q~", "G", "CF", "T"))
         var labels = if (isLx17Key) {

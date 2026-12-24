@@ -44,10 +44,6 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
 
     init {
         mSkbValue = skbValue
-        if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 && context != null) {
-            // 14 键按首字读音锁候选，需要字→拼音表
-            com.yuyan.imemodule.utils.PinyinDict.ensureLoaded(context)
-        }
         mRVLeftPrefix.isHorizontalScrollBarEnabled = false
         mRVLeftPrefix.isVerticalScrollBarEnabled = false
         mRVLeftPrefix.overScrollMode = View.OVER_SCROLL_NEVER
@@ -78,22 +74,10 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
     }
 
     /**
-     * 取当前布局的键盘。只有 14 键全拼 + 首笔画筛选时，顶部才压一条 30dp 的胶囊条
-     * （空闲时是 5 个符号，打字时是 5 个笔画），键位几何必须按「skbHeight - 胶囊条高度」
-     * 重新生成，否则最后一行功能键会被容器裁掉半截。拼音筛选时没有胶囊条，键盘吃满全高。
+     * 取当前布局的键盘。
      */
     private fun loadSoftKeyboard(): com.yuyan.imemodule.entity.keyboard.SoftKeyboard {
-        if (mSkbValue != InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 || !isStrokeFilterEnabled()) {
-            return instance.getSoftKeyboard(mSkbValue)
-        }
-        val env = EnvironmentSingleton.instance
-        val topBar = DevicesUtils.dip2px(TOP_BAR_DP)
-        val bodyHeight = (env.skbHeight - topBar).coerceAtLeast(env.skbHeight / 2)
-        var keyboard: com.yuyan.imemodule.entity.keyboard.SoftKeyboard? = null
-        env.withSkbHeight(bodyHeight) {
-            keyboard = instance.getSoftKeyboard(mSkbValue)
-        }
-        return keyboard ?: instance.getSoftKeyboard(mSkbValue)
+        return instance.getSoftKeyboard(mSkbValue)
     }
 
     override fun updateCandidatesOverlayState() {
@@ -106,15 +90,9 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val softKeyboard = mMajorView!!.getSoftKeyboard()
         val isLx17 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
         val isStroke = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_STROKE
-        // 14 键全拼没有侧栏符号位：字母格横向排满整行，键区直接用满宽
-        val isPinyin14 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
         val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
 
-        // 14 键全拼只有「首笔画筛选」才有顶栏胶囊条；拼音筛选时任何状态都不要，键区吃满全高
-        val p14StrokeBar = isPinyin14 && isStrokeFilterEnabled()
-
-        if ((isStroke && mIsExpanded) || (isLx17 && prefixMode == Lx17PrefixMode.None) ||
-            (isPinyin14 && !p14StrokeBar)
+        if ((isStroke && mIsExpanded) || (isLx17 && prefixMode == Lx17PrefixMode.None)
         ) {
             if (mRVLeftPrefix.parent != null) {
                 (mRVLeftPrefix.parent as ViewGroup).removeView(mRVLeftPrefix)
@@ -131,8 +109,8 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         }
         mRVLeftPrefix.visibility = VISIBLE
 
-        // 14 键全拼（仅首笔画筛选时）与 17 键顶栏模式一样，把筛选胶囊条压在键盘顶上
-        val topSymbol = p14StrokeBar || (isLx17 && prefixMode == Lx17PrefixMode.Top)
+        // 17 键顶栏模式：把筛选胶囊条压在键盘顶上
+        val topSymbol = isLx17 && prefixMode == Lx17PrefixMode.Top
         val centerSymbol = isLx17 && !mIsExpanded && prefixMode == Lx17PrefixMode.Center
         val skbWidth = EnvironmentSingleton.instance.skbWidth
         val skbHeight = EnvironmentSingleton.instance.skbHeight
@@ -141,7 +119,6 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val topBarHeight = DevicesUtils.dip2px(TOP_BAR_DP)
         // 顶筛 + 数字行：胶囊条压在最上面那条 30dp，数字行紧跟其下、再是字母区
         val numberLineOn = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue()
-        // 14 键全拼没有独立数字行，胶囊条必须实打实占掉顶部 30dp，键盘本体按剩余高度摆放
         val topWithNumberRow = isLx17 && topSymbol && numberLineOn
         val capsuleTop = 0
 
@@ -208,15 +185,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         mRVLeftPrefix.bringToFront()
 
         // 胶囊条先占好位置，键盘本体再按「胶囊条下方」摆放（顺序反了会拿到还没测量的 0 高度）
-        if (p14StrokeBar) {
-            val bodyHeight = (skbHeight - topBarHeight).coerceAtLeast(skbHeight / 2)
-            mMajorView?.heightOverride = bodyHeight
-            mMajorView?.layoutParams = lParams(matchParent, bodyHeight).apply {
-                topToBottomOf(mRVLeftPrefix)
-                leftOfParent(0)
-                rightOfParent(0)
-            }
-        } else if (topSymbol) {
+        if (topSymbol) {
             mMajorView?.heightOverride = 0
             mMajorView?.layoutParams = lParams(matchParent, 0).apply {
                 if (topWithNumberRow) {
@@ -247,35 +216,17 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val isStrokeFilterEnabled = !isNumberLayout && isStrokeFilterEnabled()
         val hasRimePrefixs = if (isNumberLayout) false else if (isStrokeFilterEnabled) (!DictDecoder.isCandidatesEmpty || DictDecoder.activeStrokeFilter != 0) else DictDecoder.prefixs.isNotEmpty()
         val isLx17 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-        val isPinyin14 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
-        // 14 键是否正在打字（引擎里还有未上屏的码）
-        val hasP14Input = isPinyin14 && pinyin14RawCode().isNotEmpty()
         val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-        val p14StrokeBar = isPinyin14 && isStrokeFilterEnabled
-        val isTopMode = p14StrokeBar || (isLx17 && prefixMode == Lx17PrefixMode.Top)
+        val isTopMode = isLx17 && prefixMode == Lx17PrefixMode.Top
 
-        // 14 键只有首笔画筛选才有 5 个胶囊：空闲时是 5 个符号，打字时是 5 种笔画。
-        // 拼音筛选时任何状态都没有胶囊条（和 26 键全拼一致）。
-        val p14ShowStrokes = p14StrokeBar &&
-                (hasP14Input || !DictDecoder.isCandidatesEmpty || DictDecoder.activeStrokeFilter != 0)
-        val showP14Capsules = p14StrokeBar
-        val isPrefixs = showP14Capsules || (!isNumberLayout && (hasRimePrefixs || DictDecoder.activeStrokeFilter != 0))
+        val isPrefixs = !isNumberLayout && (hasRimePrefixs || DictDecoder.activeStrokeFilter != 0)
 
         val horizontalCount = 5
 
         val prefixs: Array<String>
         val selectedIdx: Int
 
-        if (p14StrokeBar && p14ShowStrokes) {
-            // 首笔画筛选 + 打字中：5 个笔画胶囊，点一下按首笔筛候选
-            prefixs = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_LABELS
-            selectedIdx = if (DictDecoder.activeStrokeFilter > 0) DictDecoder.activeStrokeFilter - 1 else -1
-        } else if (p14StrokeBar) {
-            // 首笔画筛选 + 空闲：5 个中文符号，点了直接上屏
-            val symbolKeys = mSideSymbolsPinyin.map { it.symbolKey }.toTypedArray()
-            prefixs = Array(5) { i -> symbolKeys.getOrElse(i) { "" } }
-            selectedIdx = -1
-        } else if (hasRimePrefixs && isStrokeFilterEnabled) {
+        if (hasRimePrefixs && isStrokeFilterEnabled) {
             prefixs = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_LABELS
             selectedIdx = if (DictDecoder.activeStrokeFilter > 0) DictDecoder.activeStrokeFilter - 1 else -1
         } else if (hasRimePrefixs) {
@@ -305,23 +256,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         }
 
         mRVLeftPrefix.setOnItemClickListener { _: View?, position: Int ->
-            if (p14StrokeBar) {
-                if (p14ShowStrokes) {
-                    // 打字中：点笔画按首笔筛候选
-                    if (position in com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_CODES.indices) {
-                        DevicesUtils.tryPlayKeyDown()
-                        DevicesUtils.tryVibrate(this)
-                        val strokeCode = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_CODES[position]
-                        DictDecoder.appendStrokeFilter(strokeCode)
-                        updateSymbolListView()
-                    }
-                } else if (position in mSideSymbolsPinyin.indices) {
-                    // 空闲：5 个符号胶囊，点了直接上屏
-                    DevicesUtils.tryPlayKeyDown()
-                    DevicesUtils.tryVibrate(this)
-                    inputView.responseKeyEvent(SoftKey(label = mSideSymbolsPinyin[position].symbolValue))
-                }
-            } else if (hasRimePrefixs && isStrokeFilterEnabled) {
+            if (hasRimePrefixs && isStrokeFilterEnabled) {
                 if (position in com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_CODES.indices) {
                     DevicesUtils.tryPlayKeyDown()
                     DevicesUtils.tryVibrate(this)
@@ -347,7 +282,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
 
         val existingAdapter = mRVLeftPrefix.originAdapter as? PrefixAdapter
         if (existingAdapter != null) {
-            existingAdapter.updateData(prefixs, isPrefixs, selectedIdx, horizontalCount, p14StrokeBar)
+            existingAdapter.updateData(prefixs, isPrefixs, selectedIdx, horizontalCount, false)
         } else {
             val adapter = PrefixAdapter(context, prefixs, isPrefixs) {
                 val arguments = Bundle()
@@ -356,40 +291,10 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
             }
             adapter.selectedIndex = selectedIdx
             adapter.horizontalVisibleCount = horizontalCount
-            // 14 键顶栏那 5 个胶囊往右滑，也要能看到设置齿轮
-            adapter.showSettingEntry = p14StrokeBar
+            adapter.showSettingEntry = false
             mRVLeftPrefix.setAdapter(adapter)
         }
     }
-
-    /** 14 键当前未上屏的原始码（每格一个代表字母） */
-    private fun pinyin14RawCode(): String =
-        com.yuyan.inputmethod.RimeEngine.rawComposition
-            .lowercase()
-            .filter { it in 'a'..'z' }
-
-    /**
-     * 14 键全拼的「下一拍可选项」。
-     * 和九键一致：只给当前这一段的候选念法，不是把整串音节一次性铺开；
-     * 已经点选过的音节（DictDecoder.pinyin14LockLetters）会先校验是否仍然成立，失效就复位。
-     */
-    private fun pinyin14NextState(): Pair<List<com.yuyan.imemodule.utils.Pinyin14Splitter.Option>, Int> {
-        val code = pinyin14RawCode()
-        val locked = DictDecoder.pinyin14LockLetters
-        val startKey = if (locked.isEmpty()) 0 else {
-            val consumed = com.yuyan.imemodule.utils.Pinyin14Splitter.canProduce(code, 0, locked)
-            if (consumed == 0) {
-                DictDecoder.clearPinyin14LockSyllables()
-                0
-            } else {
-                consumed
-            }
-        }
-        return com.yuyan.imemodule.utils.Pinyin14Splitter.options(code, startKey) to startKey
-    }
-
-    private fun pinyin14Options(): List<com.yuyan.imemodule.utils.Pinyin14Splitter.Option> =
-        pinyin14NextState().first
 
     /** 当前筛选方式是不是「首笔画」 */
     private fun isStrokeFilterEnabled(): Boolean =
@@ -397,7 +302,7 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                 com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
 
     companion object {
-        /** 14 键全拼顶部筛选胶囊条的高度（dp） */
+        /** 顶部筛选胶囊条的高度（dp） */
         private const val TOP_BAR_DP = 30f
     }
 }

@@ -5,14 +5,11 @@ import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.getEffectiveUnicodeChar
-import com.yuyan.imemodule.utils.PinyinDict
 import com.yuyan.inputmethod.core.CandidateListItem
 import com.yuyan.inputmethod.core.Rime
 import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
-import com.yuyan.inputmethod.util.Pinyin14Codec
-import com.yuyan.imemodule.utils.Pinyin14Splitter
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
@@ -33,185 +30,7 @@ object RimeEngine {
     const val EXPRESSION_MAX_WINDOW = 4096
     /** 导入词库候选最多补几条，避免整屏被第三方词占满 */
     private const val MAX_IMPORTED_CANDIDATES = 4
-    /**
-     * 14 键：一次按键最多向引擎试几条读音（每条都要把整串拼音重打一遍进引擎，是主要开销）。
-     *
-     * 一个合并码每个音节往往有 2~3 种读法（ti / tu / yi 都是 tu），只试 3 条时，
-     * 「ti'yu → 体育」这种既不含最高频音节的组合永远轮不到，所以放到 9 条把两音节的组合铺满；
-     * 每条读数的取证页同步收窄，总候选拷贝量和原来基本持平。
-     */
-    private const val MAX_P14_READINGS = 16
-    /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
-    private const val P14_UI_PAGE = 100
-    /** 14 键：首音节单字插到前几个整词之后，保证首屏可见 */
-    private const val P14_WORD_BLOCK = 6
     private var charCase = 0x0000
-
-    // ── 14 键全拼（合并键）状态 ───────────────────────────────────────────
-    // 用户按下的是一格两字母里的代表码，引擎只认拼音；
-    // 所以这里保存合并码，每次按键都把它翻成「当前最优读音」再整串送进引擎，
-    // 同时对末音节的所有可能读音各查一遍候选、按名次交叉合并——
-    // 这样按键不用分左右半区，两条读音的候选（b+a 的 把/吧 与 拿/那）会一起出现在候选栏里。
-    /** 合并码，' 为分词 */
-    private val p14Code = StringBuilder()
-    /** 合并候选：(文本, 变体下标, 该变体内的引擎候选下标) */
-    private var p14Merged: List<Triple<String, Int, Int>> = emptyList()
-    /** 各变体实际送进引擎的拼音串 */
-    private var p14Inputs: MutableList<String> = mutableListOf()
-    /** 首音节裸单字缓存：前缀码 → 补进候选的 (文本, 变体, 引擎下标) */
-    private var p14SupplementCache: Pair<String, List<Triple<String, Int, Int>>> = "" to emptyList()
-    /** 选中首音节兜底单字后需要保留的尾段合并码（用于续打造词，如 li'dao 选「李」后保留 dao） */
-    private var p14Tail: String = ""
-    /** 预编辑显示的拼音串（首选候选读音按键入段截断，写法与九键一致） */
-    private var p14Composition: String = ""
-
-    /** 当前是否走 14 键合并键通路 */
-    private fun isP14Mode(): Boolean =
-        !com.yuyan.imemodule.manager.InputModeSwitcher.isEnglish &&
-            com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout ==
-            com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
-
-    private fun clearP14() {
-        p14Code.setLength(0)
-        p14Merged = emptyList()
-        p14Inputs = mutableListOf()
-        p14SupplementCache = "" to emptyList()
-        p14Composition = ""
-        p14Tail = ""
-    }
-
-    /** 把整串拼音重新灌进引擎（先清空组合，避免残留编码） */
-    private fun setEngineInput(input: String) {
-        // 逐键灌拼音时不要每键都抓一次上下文：那会把整页候选从 native 拷成对象，
-        // 14 键一次按键要试几条读音，逐键抓就是成百上千个临时对象，打字必然掉帧。
-        Rime.clearCompositionQuiet()
-        rawTyped.setLength(0)
-        for (ch in input) {
-            Rime.processKeyQuiet(ch.code, 0)
-            rawTyped.append(ch)
-        }
-        Rime.refreshContext()
-    }
-
-    /** 取某个拼音串的引擎候选 */
-    private fun queryCandidates(input: String): List<CandidateListItem> {
-        setEngineInput(input)
-        return Rime.cachedContext?.candidates?.asList() ?: emptyList()
-    }
-
-    /**
-     * 合并码 → 引擎状态 + 候选。
-     *
-     * 走引擎内的一等方案 pinyin14（与九键同构）：整串合并码原样喂给引擎，
-     * 由 prism 切音节、由主词库词频和组句打分挑读音，一次 processKey 完成，
-     * 不再在 Kotlin 层枚举十几种读音重灌。
-     */
-    private fun syncP14() {
-        val code = p14Code.toString()
-        if (code.isEmpty()) {
-            clearP14()
-            Rime.clearComposition()
-            return
-        }
-        Rime.setPageSize(P14_UI_PAGE)
-        val list = queryCandidates(code)
-        p14Inputs = mutableListOf(code)
-        p14Composition = Pinyin14Codec.composition(code, list.firstOrNull()?.comment ?: "")
-        val head = code.substringBefore('\'')
-        val typedSylCount = Pinyin14Splitter.segment(head).size
-        val rawMain = list.mapIndexedNotNull { i, item ->
-            if (isP14Candidate(item.text)) Triple(item.text, 0, i) else null
-        }
-        // 引擎复用 26 键主词库，折叠码有歧义时会回出尾音节不符的长词/人名/诗句
-        // （li'dao 混入理发、李大鹏、李杜诗篇…）。这里按候选读音折叠回合并码做音节对齐校验。
-        val main = rawMain.filter { p14WordPasses(head, typedSylCount, list[it.third].comment) }
-        // 校验后一条不剩（多为读音读不到）时别清空候选，维持引擎原样
-        val mainValid = main.ifEmpty { rawMain }
-        // 多音节查询时引擎不回退首音节的裸单字（26/全键会把首音节单字排在词后），这里补首音节单字。
-        // 单字优先取自 rime 主词库（引擎前缀查询，按词频排名）；本地 8105 注音表只在开启「规范汉字过滤」时才兜底补字，
-        // 全部字库（默认）模式下不引入该表。兜底单字直接上屏，不回引擎。
-        val syls = Pinyin14Splitter.segment(head)
-        val supplement: List<Triple<String, Int, Int>>
-        if (syls.size >= 2) {
-            // 首音节吃掉了几个合并键（按真实音节长度会错位，如 zhang 折叠后是 zagh 4 键）
-            val firstKeys = Pinyin14Splitter.options(head).firstOrNull()?.keys ?: syls[0].length
-            val prefix = head.substring(0, firstKeys)
-            p14Tail = head.substring(firstKeys)
-            supplement = if (p14SupplementCache.first == prefix) {
-                p14SupplementCache.second
-            } else {
-                val firstList = queryCandidates(prefix)
-                val existing = mainValid.mapTo(HashSet()) { it.first }
-                // 折叠段对应的全部真实音节（一个格内合并码可能有多种读法，如 lu → li / lu）
-                val sylSet = Pinyin14Codec.syllablesOfFolded(prefix).toHashSet()
-                val entries = ArrayList<Triple<String, Int, Int>>()
-                // 变体 1：引擎前缀查询回的主词库单字，按引擎排名优先。不设人工条数上限，
-                // 与 9 键一致：引擎回多少合格单字就补多少，其余靠候选翻页取。
-                firstList.forEachIndexed { i, item ->
-                    if (item.text.length != 1 || !isP14Candidate(item.text) || item.text in existing) return@forEachIndexed
-                    if (item.comment.isNotEmpty() && item.comment !in sylSet) return@forEachIndexed
-                    entries.add(Triple(item.text, 1, i))
-                    existing.add(item.text)
-                }
-                // 变体 2：本地 8105 注音表兜底。仅在开启规范汉字过滤（非「全部字库」）时启用；
-                // 默认全部字库模式下不查这张表，单字全部来自引擎主词库。
-                val charFilterOn = AppPrefs.getInstance().input.chineseCharFilterMode.getValue() !=
-                    com.yuyan.imemodule.prefs.behavior.ChineseCharFilterMode.ALL
-                if (charFilterOn) {
-                    val primary = Pinyin14Codec.readings(head, 1).firstOrNull()?.substringBefore('\'')
-                    // 主读法排前，其余读法在后
-                    val orderedSyls = buildList<String> {
-                        if (!primary.isNullOrEmpty() && primary in sylSet) add(primary)
-                        sylSet.forEach { if (it != primary) add(it) }
-                    }
-                    PinyinDict.ensureLoaded(Launcher.instance.context)
-                    for (syl in orderedSyls) {
-                        for (ch in PinyinDict.orderedChars(syl)) {
-                            val text = ch.toString()
-                            if (text in existing) continue
-                            entries.add(Triple(text, 2, -1))
-                            existing.add(text)
-                        }
-                    }
-                }
-                p14SupplementCache = prefix to entries
-                entries
-            }
-            p14Inputs.add(prefix)
-        } else {
-            p14SupplementCache = "" to emptyList()
-            p14Tail = ""
-            supplement = emptyList()
-        }
-        p14Merged = if (supplement.isEmpty()) mainValid else
-            mainValid.take(P14_WORD_BLOCK) + supplement + mainValid.drop(P14_WORD_BLOCK)
-    }
-
-    /**
-     * 14 键整词候选的音节对齐校验。
-     * 候选读音（comment）折叠回合并码后，音节数不得多于键入；音节数与键入相同时折叠码必须逐位一致。
-     * 读不到读音（comment 为空）的候选保守保留，避免误删。
-     */
-    private fun p14WordPasses(head: String, typedSylCount: Int, comment: String): Boolean {
-        val parts = comment.split(' ', '\'').filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return true
-        if (parts.size > typedSylCount) return false
-        val candFolded = parts.joinToString("") { Pinyin14Codec.merged(it) }
-        if (parts.size == typedSylCount) return candFolded == head
-        return candFolded.startsWith(head) || head.startsWith(candFolded)
-    }
-
-    /**
-     * 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选。
-     * 汉字范围与 DictDecoder.isChineseChar 保持一致：除基本区 U+4E00–9FFF 外，
-     * 还要收扩展A(U+3400–4DBF)、兼容表意文字(U+F900–FAFF)、扩展B(U+20000–323AF)，
-     * 否则 14 键会把引擎回出的生僻扩展区单字（㗚㓯㒿㔏 这类）误当成非汉字丢掉。
-     */
-    private fun isP14Candidate(text: String): Boolean =
-        text.any { code ->
-            code.code in 0x4E00..0x9FFF || code.code in 0x3400..0x4DBF ||
-                code.code in 0xF900..0xFAFF || code.code in 0x20000..0x323AF
-        }
 
     /** 引擎算式扫描结果 */
     sealed interface ExpressionResponse {
@@ -222,8 +41,6 @@ object RimeEngine {
     fun init() {
         Rime.getInstance(false)
         syncPrivacyMode()
-        // 14 键的合并码表是懒建的，几十毫秒；放后台先建好，别让第一下按键承担
-        Thread { runCatching { Pinyin14Codec.prewarm() } }.apply { isDaemon = true }.start()
     }
 
     fun selectSchema(mod: String): Boolean {
@@ -256,31 +73,13 @@ object RimeEngine {
      * 只按按键栈判断的话，后续删除会走到 deleteSurroundingText 分支，永远删不掉那段编码。
      */
     fun isFinish(): Boolean {
-        return p14Code.isEmpty() && keyRecordStack.isEmpty() && Rime.compositionText.isBlank()
+        return keyRecordStack.isEmpty() && Rime.compositionText.isBlank()
     }
 
     /** 本次组合真正发给引擎的按键串（T9 是数字、17 键/26 键是键位字母），删除锁死时靠它整串重打 */
     private val rawTyped = StringBuilder()
 
     fun onNormalKey(event: KeyEvent) {
-        // 14 键：按键只上代表码，真正送进引擎的是合并码翻出来的拼音
-        if (isP14Mode()) {
-            val c = event.getEffectiveUnicodeChar()
-            if (event.keyCode == KeyEvent.KEYCODE_APOSTROPHE) {
-                if (p14Code.isNotEmpty() && p14Code.last() != '\'') p14Code.append('\'')
-                syncP14()
-                updateCandidatesOrCommitText()
-                return
-            }
-            if (c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code) {
-                // 一律折成所在格的代表字母：物理键盘/外接键盘直接给 n、i 这类字母时，
-                // 也要并成 BN、UI 两格，后面的读音展开才不会错位。
-                p14Code.append(Pinyin14Codec.merged(Character.toLowerCase(c.toChar()).toString()))
-                syncP14()
-                updateCandidatesOrCommitText()
-                return
-            }
-        }
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
             else event.getEffectiveUnicodeChar()
@@ -293,13 +92,6 @@ object RimeEngine {
     }
 
     fun onDeleteKey() {
-        // 14 键：一个按键记录 = 一个合并字母，退格就退一位合并码
-        if (isP14Mode() && p14Code.isNotEmpty()) {
-            p14Code.deleteCharAt(p14Code.length - 1)
-            syncP14()
-            updateCandidatesOrCommitText()
-            return
-        }
         val before = stripCode(Rime.compositionText)
         if (before.isEmpty()) {
             // 引擎里已经没有组合串了，把残留状态清干净，交给上层去删已上屏的文字
@@ -350,38 +142,6 @@ object RimeEngine {
     }
 
     fun selectCandidate(index: Int): String? {
-        // 14 键：合成候选要按它所属的读音回到引擎上屏
-        if (isP14Mode() && p14Merged.isNotEmpty()) {
-            val entry = p14Merged.getOrNull(index) ?: return null
-            val variant = entry.second
-            // 首音节兜底单字（引擎前缀变体 1 / 本地注音表变体 2）：直接上屏，不回引擎；
-            // 若还有尾段（如 li'dao 选「李」后剩 dao），保留尾段续打，便于再选第二个字组成自造词。
-            if (variant == 1 || variant == 2) {
-                val chosen = entry.first
-                val tail = p14Tail
-                keyRecordStack.clear()
-                rawTyped.setLength(0)
-                Rime.clearComposition()
-                preCommitText = chosen
-                if (tail.isNotEmpty()) {
-                    p14Code.setLength(0)
-                    p14Code.append(tail)
-                    syncP14()
-                    showCandidates = p14Merged.map { CandidateListItem("", it.first) }
-                    showComposition = p14Composition.ifBlank { Rime.compositionText }
-                } else {
-                    showComposition = ""
-                    showCandidates = emptyList()
-                    clearP14()
-                }
-                return preCommitText
-            }
-            val engineIndex = entry.third
-            p14Inputs.getOrNull(variant)?.let { setEngineInput(it) }
-            Rime.selectCandidate(engineIndex)
-            clearP14()
-            return updateCandidatesOrCommitText()
-        }
         // 导入词库候选排在引擎候选之后，选中时直接上屏，不走引擎
         if (importedStart >= 0 && index >= importedStart && index < showCandidates.size) {
             val selectedText = showCandidates.getOrNull(index)?.text ?: ""
@@ -521,7 +281,6 @@ object RimeEngine {
         importedStart = -1
         showComposition = ""
         preCommitText = ""
-        clearP14()
         keyRecordStack.clear()
         rawTyped.setLength(0)
         Rime.clearComposition()
@@ -531,21 +290,6 @@ object RimeEngine {
     fun destroy() = Rime.destroy()
 
     private fun updateCandidatesOrCommitText(): String? {
-        if (isP14Mode() && p14Code.isNotEmpty()) {
-            val commit14 = Rime.getRimeCommit()
-            if (commit14 != null) {
-                clearP14()
-                preCommitText = commit14.commitText
-                showComposition = ""
-                showCandidates = emptyList()
-                return preCommitText
-            }
-            showCandidates = p14Merged.map { CandidateListItem("", it.first) }
-            // 引擎只会原样回显合并码（jub tuab、zce…），预编辑里要显示成真拼音，且段间分隔与九键一致
-            showComposition = p14Composition.ifBlank { Rime.compositionText }
-            preCommitText = ""
-            return null
-        }
         val rimeCommit = Rime.getRimeCommit()
         val currentComposition = Rime.compositionText
 

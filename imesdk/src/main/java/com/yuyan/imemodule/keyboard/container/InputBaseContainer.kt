@@ -196,9 +196,6 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val isQwertyAbc = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
-            // 14 键全拼：只有首笔画筛选时上方才压一条 30dp 的胶囊条（空闲 5 个符号、打字中 5 个笔画），
-            // 展开候选时叠层必须从这条下面起算；拼音筛选时没有胶囊条，键盘吃满全高。
-            val isPinyin14 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
             val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isTopMode = (isLx17 && lx17PrefixMode == Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
@@ -207,7 +204,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val lastRowFirstKey = softKeyboard?.mKeyRows?.lastOrNull()?.firstOrNull()
 
             val topBarHeight =
-                if (isTopMode || (isPinyin14 && isStrokeFilterEnabled)) DevicesUtils.dip2px(30f) else 0
+                if (isTopMode) DevicesUtils.dip2px(30f) else 0
 
             // 左筛/9键的左侧是一条竖列，最下面是符号键：叠层必须在整列右侧起算，
             // 否则符号键会被“画到只剩一条边”而看起来像是被隐藏了。
@@ -240,7 +237,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             // 叠层直接铺到底；左侧那一列（符号键 + 笔画筛选）不在叠层范围里，仍然保留。
             // 26 键拼音（全拼 / 小鹤等双拼同用 QWERTY_PINYIN 布局）也要一起盖到底：
             // 展开面板本来就是“看候选”，底下那排 123/空格/完成 留着只会挡候选、并让面板和键区比例忽高忽低。
-            val coverLastRow = isTopMode || isT9 || isLx17 || isQwertyAbc || isQwertyPinyin || isPinyin14
+            val coverLastRow = isTopMode || isT9 || isLx17 || isQwertyAbc || isQwertyPinyin
             val bottomMargin = if (coverLastRow) {
                 0
             } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {

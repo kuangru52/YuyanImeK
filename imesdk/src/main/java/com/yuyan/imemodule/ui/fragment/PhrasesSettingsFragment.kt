@@ -35,7 +35,6 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
         val currentModeName = when (currentLayout) {
             InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "中文 9 键"
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "乱序 17"
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> "14键全拼"
             else -> "拼音全键"
         }
 
@@ -92,7 +91,6 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
         val currentModeName = when (currentLayout) {
             InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "中文 9 键"
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "乱序 17"
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> "14键全拼"
             else -> "拼音全键"
         }
 

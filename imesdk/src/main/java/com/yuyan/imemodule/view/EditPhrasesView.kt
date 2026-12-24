@@ -17,7 +17,6 @@ import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.view.widget.ImeEditText
 import com.yuyan.inputmethod.util.LX17PinYinUtils
-import com.yuyan.inputmethod.util.Pinyin14Codec
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import splitties.dimensions.dp
 import splitties.views.dsl.core.add
@@ -98,17 +97,8 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
         }
     }
 
-    /**
-     * 短语翻译器按当前布局的原始键码精确匹配：14 键要存「格代表字母」合并码，
-     * 而不是 26 键拼音首字母，否则存进去的码在 14 键下永远呼不出。
-     */
     private fun layoutCode(head: String): String {
-        if (head.isBlank()) return head
-        return if (InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14) {
-            Pinyin14Codec.merged(head)
-        } else {
-            head
-        }
+        return head
     }
 
     fun setExtraData(extra: com.yuyan.inputmethod.PhraseStore.Entry) {

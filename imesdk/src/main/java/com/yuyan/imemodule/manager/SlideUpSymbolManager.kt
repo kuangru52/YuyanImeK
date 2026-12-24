@@ -10,12 +10,11 @@ object SlideUpSymbolManager {
     private const val PREF_NAME = "slide_up_symbols_pref"
 
     fun getLayoutKey(skbLayoutMode: Int): String {
-        // 顶层掩码可能带语言位（如 0xA010 = 14 键 + 中文），这里统一按掩码比较
+        // 顶层掩码可能带语言位，这里统一按掩码比较
         return when (skbLayoutMode and InputModeSwitcher.MASK_SKB_LAYOUT) {
             InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "t9"
             InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN -> "qwerty_py"
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "lx17"
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> "pinyin14"
 
             InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> "stroke"
             InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC -> "qwerty_en"

@@ -59,10 +59,8 @@ class KeyboardLoaderUtil private constructor() {
 
         val softKeyboard: SoftKeyboard?
         // 文本编辑键盘自带大圆盘 + 全选/复制/粘贴/剪切，纵向空间已被占满，不再插入数字行（否则必与编辑键、圆盘重叠）
-        // 14 键全拼的字母格本身就带数字角标，再插一行数字行只会把字母键压扁，一并排除
         numberLine = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue() &&
-                skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT &&
-                skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
+                skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT
         val rows: MutableList<List<SoftKey>> = LinkedList()
         if (numberLine) {
             val qwertyKeys = createNumberLineKeys(arrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 0))
@@ -281,20 +279,6 @@ class KeyboardLoaderUtil private constructor() {
                 }
             }
 
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> {  // a000 14 键全拼（每格两字母）
-                val keys = KeyboardData.layoutPinyin14Cn[skbStyleMode]!!
-                var keyBeans: MutableList<SoftKey> = LinkedList()
-                keyBeans.addAll(createPinyin14Keys(keys[0], 0.198f))
-                rows.add(keyBeans)
-                keyBeans = LinkedList()
-                keyBeans.addAll(createPinyin14Keys(keys[1], 0.198f))
-                rows.add(keyBeans)
-                keyBeans = LinkedList()
-                keyBeans.addAll(createPinyin14Keys(keys[2], 0.165f))
-                rows.add(keyBeans)
-                rows.add(lastRows(skbValue))
-            }
-
             InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> {  // 7000  笔画键盘
                 var keyBeans: MutableList<SoftKey> = LinkedList()
                 val keys =  KeyboardData.layoutStrokeCn[skbStyleMode]!!
@@ -448,7 +432,7 @@ class KeyboardLoaderUtil private constructor() {
             InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER -> {
                 createT9NumberKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_RETURN, 7, KeyEvent.KEYCODE_SPACE))
             }
-            InputModeSwitcher.MASK_SKB_LAYOUT_LX17, InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> {
+            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> {
                 // 原版语燕排布：符号 / 123 / 逗号（点击 ，上滑 。）/ 空格；按键模式再补一个中英键（四种筛选模式通用）
                 val codes = arrayOf(
                     InputModeSwitcher.USER_KEYCODE_SYMBOL,
@@ -480,7 +464,6 @@ class KeyboardLoaderUtil private constructor() {
                 t9Keys[4].code == InputModeSwitcher.USER_KEYCODE_LANG &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
                         skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
-                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 ||
                         skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN)
         // 手势模式下的同一排：符号 / 123 / 标点 / 空格，没有中英键
         val isGestureStyleRow = !languageKeyEnabled && t9Keys.size == 4 &&
@@ -490,7 +473,6 @@ class KeyboardLoaderUtil private constructor() {
                 t9Keys[3].code == KeyEvent.KEYCODE_SPACE &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
                         skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
-                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 ||
                         skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN)
         if (isLangKeyRow) {
             // 完全按原版语燕：符号 .147 / 123 .099 / 标点 .099 / 空格 .396 / 中英 .099，回车 .147，六键紧贴排列
@@ -728,20 +710,6 @@ class KeyboardLoaderUtil private constructor() {
     }
 
 
-
-    private fun createPinyin14Keys(codes: Array<Int>, width: Float = 0.198f): Array<SoftKey> {
-        val softKeys = mutableListOf<SoftKey>()
-        val keyPreset = KeyPreset.pinyin14KeyPreset
-        for (code in codes) {
-            val labels = keyPreset[code]
-            val defaultSmall = labels?.getOrNull(1) ?: ""
-            val small = SlideUpSymbolManager.getEffectiveLabelSmall(mSkbValue, code, defaultSmall)
-            softKeys.add(SoftKey(code = code, label = labels?.getOrNull(0) ?: "", labelSmall = small).apply {
-                widthF = width
-            })
-        }
-        return softKeys.toTypedArray()
-    }
 
     private fun createTextEditKeys(codes: Array<Int>): Array<SoftKey> {
         val softKeys = mutableListOf<SoftKey>()

@@ -27,12 +27,6 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
     var pressed = false
     var keyType = KeyType.Normal
 
-    /**
-     * 14 键全拼：一格两个字母时的「右半区字母」键码。
-     * 0 表示这一格只有一个字母；点击落在键左半边打 [code]，右半边打 [altCode]。
-     */
-    var altCode: Int = 0
-
     /** 匹配到的百度皮肤按键背景样式；-1 表示用原生键帽。 */
     var bdsBackStyle: Int = -1
 

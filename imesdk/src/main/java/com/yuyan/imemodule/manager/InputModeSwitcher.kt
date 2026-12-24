@@ -152,14 +152,6 @@ object InputModeSwitcher {
     const val MASK_SKB_LAYOUT_VOICE = 0x9000
 
     /**
-     * A kind of soft keyboard layout. An input mode should be anded with
-     * [.MASK_SKB_LAYOUT] to get its soft keyboard layout. 指明 14 键全拼（每键两个字母、全拼输入）
-     */
-    const val MASK_SKB_LAYOUT_PINYIN14 = 0xa000
-
-
-
-    /**
      * 第6位指明语言。
      */
     private const val MASK_LANGUAGE = 0x00f0
@@ -225,13 +217,10 @@ object InputModeSwitcher {
 
     /**
      * 中文实际使用的 rime 方案。
-     * 14 键（合并键）走引擎内的一等方案 pinyin14：词库复用 pinyin 主词库，
-     * 只多一份「键位串 → 音节」的 prism，歧义全部交给引擎打分。
      * 17 键另有一套「乱序17 / 格道17」子方案，键位格子相同但声韵映射不同，
      * 这里以 [Lx17Scheme] 为准取 rime 方案，避免键面与引擎不一致。
      */
     private fun effectivePinyinSchema(): String = when (skbLayout) {
-        MASK_SKB_LAYOUT_PINYIN14 -> CustomConstant.SCHEMA_ZH_PINYIN14
         MASK_SKB_LAYOUT_LX17 -> Lx17Scheme.rimeId()
         else -> getInstance().internal.pinyinModeRime.getValue()
     }

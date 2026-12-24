@@ -206,7 +206,6 @@
     <string name="keyboard_name_t9">中文9键</string>
     <string name="keyboard_name_cn26">拼音全键</string>
     <string name="keyboard_name_stroke">笔画键盘</string>
-    <string name="keyboard_name_pinyin_14">14键全拼</string>
     <string name="keyboard_name_voice">语音键盘</string>
     <string name="double_pinyin_schema_mode">全键双拼方案</string>
     <string name="double_pinyin_flypy_plus">小鹤双拼</string>

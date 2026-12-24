@@ -134,7 +134,7 @@ class PrefixAdapter(
         return (availableHeight / VISIBLE_COUNT).coerceAtLeast(1)
     }
 
-    /** 顶栏（如 14 键的 5 个胶囊条）也要能右滑出设置齿轮：这时 isPrefixs 是 true，默认不会加设置项 */
+    /** 顶栏筛选胶囊条也要能右滑出设置齿轮：这时 isPrefixs 是 true，默认不会加设置项 */
     var showSettingEntry: Boolean = false
 
     fun updateData(
@@ -236,7 +236,6 @@ class PrefixAdapter(
             val density = holder.itemView.context.resources.displayMetrics.density
             val isSelected = position == selectedIndex
             val isLx17 = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-            val isPinyin14 = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
             val isQwertyPinyin = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
@@ -245,8 +244,6 @@ class PrefixAdapter(
             // 严格区分顶筛模式与左筛、中筛、底筛模式
             val isTopFilterMode = if (isLx17) {
                 prefixMode == com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode.Top
-            } else if (isPinyin14) {
-                true
             } else if (isQwertyPinyin) {
                 isStrokeFilterEnabled
             } else {

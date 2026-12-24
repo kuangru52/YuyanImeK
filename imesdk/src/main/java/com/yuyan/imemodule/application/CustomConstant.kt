@@ -17,10 +17,6 @@ object CustomConstant {
         }
     const val SCHEMA_ZH_T9 = "t9_pinyin" // 拼音九键
     const val SCHEMA_ZH_QWERTY = "pinyin" // 拼音全键
-    // 拼音14键：每格管两个字母，按一次键只上报该格代表字母。方案 pinyin14 与九键同构——
-    // 词库复用 pinyin 主词库，只多一份 build/pinyin14.prism.bin（键位串 → 音节），
-    // 多出来的键位歧义由引擎按词频/组句打分消解。
-    const val SCHEMA_ZH_PINYIN14 = "pinyin14"
 
     const val SCHEMA_EN = "english"         // 英语方案
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼
@@ -38,7 +34,7 @@ object CustomConstant {
 
     const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261229
     /**
-     * 外置方案资产（yaml/prism）版本号：改动 pinyin14、gedao、shoudao 的方案文件后 +1，
+     * 外置方案资产（yaml/prism）版本号：改动 gedao、shoudao 的方案文件后 +1，
      * 强制覆盖老安装上残留的旧文件（旧逻辑只判文件存不存在，存在就不刷新）。
      */
     const val CURRENT_RIME_SCHEMA_ASSET_VERSION = 1

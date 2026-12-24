@@ -86,7 +86,6 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
     /**
      * 真实键盘使用的高度覆盖：>0 时按这个高度测量。
-     * 14 键全拼顶部要留出 30dp 的筛选胶囊条，键盘本体只能占 skbHeight - 30dp。
      */
     var heightOverride = 0
 

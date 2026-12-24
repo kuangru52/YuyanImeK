@@ -17,7 +17,7 @@ import com.yuyan.imemodule.prefs.AppPrefs
  */
 class KeyboardManager {
     enum class KeyboardType {
-        T9, QWERTY, LX17, QWERTYABC, NUMBER, SYMBOL, SETTINGS, CANDIDATES, ClipBoard, TEXTEDIT, VOICE, STROKE, PINYIN14
+        T9, QWERTY, LX17, QWERTYABC, NUMBER, SYMBOL, SETTINGS, CANDIDATES, ClipBoard, TEXTEDIT, VOICE, STROKE
     }
     private lateinit var mInputView: InputView
     private lateinit var mKeyboardRootView: InputViewParent
@@ -71,7 +71,6 @@ class KeyboardManager {
             InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER -> KeyboardType.NUMBER
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> KeyboardType.LX17
             InputModeSwitcher.MASK_SKB_LAYOUT_STROKE -> KeyboardType.STROKE
-            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> KeyboardType.PINYIN14
             InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT -> KeyboardType.TEXTEDIT
             InputModeSwitcher.MASK_SKB_LAYOUT_VOICE -> KeyboardType.VOICE
             else -> KeyboardType.T9
@@ -102,7 +101,6 @@ class KeyboardManager {
                 KeyboardType.QWERTYABC -> QwertyContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC)
                 KeyboardType.LX17 -> T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
                 KeyboardType.STROKE -> T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_STROKE)
-                KeyboardType.PINYIN14 -> T9TextContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14)
                 KeyboardType.ClipBoard -> ClipBoardContainer(ctx, mInputView)
                 KeyboardType.TEXTEDIT -> QwertyContainer(ctx, mInputView, InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT)
                 KeyboardType.VOICE -> com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer(ctx, mInputView)

@@ -69,18 +69,6 @@ object KeyboardData {
     fun lx17LayoutWithLeftPrefix(mode: SkbStyleMode): ArrayList<Array<Int>>? =
         if (Lx17Scheme.isGedao) layoutLX17GedaoCnWithLeftPrefix[mode] else layoutLX17CnWithLeftPrefix[mode]
 
-    /**
-     * 14 键全拼：3 行字母格（5/5/6）+ 统一底栏。
-     * 每格两个字母，键面左字母走 code、右字母走 altCode（见 KeyPreset.pinyin14AltCode）。
-     */
-    val layoutPinyin14Cn: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
-        SkbStyleMode.Yuyan to arrayListOf(
-            arrayOf(KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_O),
-            arrayOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L),
-            arrayOf(KeyEvent.KEYCODE_APOSTROPHE, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_DEL))
-    )
-
-
     val layoutQwertyEn: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
         SkbStyleMode.Yuyan to arrayListOf(
             arrayOf(45, 51, 33, 46, 48, 53, 49, 37, 43, 44),

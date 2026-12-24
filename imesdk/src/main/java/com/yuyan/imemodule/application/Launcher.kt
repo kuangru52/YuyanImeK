@@ -57,8 +57,8 @@ class Launcher {
 
     /**
      * 外置方案资产按版本号刷新：版本落后或文件缺失时从 APK 资产覆盖拷贝。
-     * 旧逻辑只判断文件存不存在，存在就跳过，导致 p14/gedao/shoudao 的 yaml、prism 改了之后
-     * 老安装一直跑旧方案（典型：pinyin14.schema.yaml 缺挂 yuyan_translator，个性化短语呼不出）。
+     * 旧逻辑只判断文件存不存在，存在就跳过，导致 gedao/shoudao 的 yaml、prism 改了之后
+     * 老安装一直跑旧方案配置。
      */
     @Synchronized
     private fun ensureExternalSchemeAssets() {
@@ -99,11 +99,6 @@ class Launcher {
                 }
             }
         }
-        if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
-            // 14 键走自己的方案：词库复用 pinyin，只多一份「键位串 → 音节」的 prism，
-            // 消歧全部交给引擎（等同九键的做法）。这里释放方案文件并触发一次编译。
-            ensurePinyin14Deployed()
-        }
         // 26 键双拼的各套方案（小鹤/自然码/ABC/微软/搜狗/紫光/首道…）只差一份 prism：
         // 老版本升上来的设备上缺哪份，selectSchema 就会静默失败、出字停在旧方案，
         // 所以按方案名逐份补齐，缺哪个补哪个。
@@ -130,26 +125,6 @@ class Launcher {
                 copyFileOrDir(context, "rime", "build/stroke.table.bin", dictPath, true)
             }
         }
-    }
-
-    /**
-     * 14 键方案：prism 与编译态方案配置都是预置资产（和九键一样），首次切到 14 键时补齐即可。
-     * prism 只有 12KB，和主词库 66MB 无关；方案本身不重新编译，避免动到 pinyin.table.bin。
-     */
-    @Synchronized
-    private fun ensurePinyin14Deployed() {
-        val dictPath = CustomConstant.RIME_DICT_PATH
-        listOf("pinyin14.prism.bin", "pinyin14.schema.yaml").forEach { name ->
-            val target = File(dictPath, "build/$name")
-            if (!target.exists() || target.length() == 0L) {
-                copyFileOrDir(context, "rime", "build/$name", dictPath, true)
-            }
-        }
-        val prism = File(dictPath, "build/pinyin14.prism.bin")
-        android.util.Log.i(
-            "Launcher",
-            "pinyin14 prism=" + (if (prism.exists()) prism.length() else -1L)
-        )
     }
 
     /**
@@ -202,11 +177,6 @@ class Launcher {
     }
 
     /**
-     * 14 键全拼方案首次上机时编译一次：方案 yaml + 词库都在 rime 目录里，
-     * 但引擎只在「部署」时才会生成 build/pinyin14.prism.bin、pinyin14.table.bin，
-     * 这里借用 native 侧自带的 deployRimeSchemaFile 触发一次编译。编译产物已经存在就直接跳过。
-     */
-    /**
      * 可以在子线程初始化的操作
      */
     private fun onInitDataChildThread() {
@@ -218,8 +188,6 @@ class Launcher {
             ensureExternalSchemeAssets()
             // 笔画码表体积大，先在子线程补齐，避免首次切到笔画键盘时在主线程拷 40MB 卡顿
             ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
-            // 14 键方案的 prism 也要在这里编一次，否则引擎找不到 prism 会退回普通全拼
-            ensureSchemeCopied(CustomConstant.SCHEMA_ZH_PINYIN14)
             InputDispatcher.resetIme()  // 解决词库复制慢，导致先调用初始化问题
             migratePhrasesToEngine()
             YuyanEmojiCompat.init(context)
@@ -244,7 +212,6 @@ class Launcher {
          * 改动其中任意一份都要把 [CustomConstant.CURRENT_RIME_SCHEMA_ASSET_VERSION] 加 1。
          */
         private val EXTERNAL_SCHEMA_FILES = listOf(
-            "pinyin14.prism.bin", "pinyin14.schema.yaml",
             "double_pinyin_gedao.prism.bin", "double_pinyin_gedao.schema.yaml",
             "double_pinyin_shoudao.prism.bin", "double_pinyin_shoudao.schema.yaml"
         )

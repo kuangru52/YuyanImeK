@@ -31,8 +31,6 @@ class EnvironmentSingleton private constructor() {
 
     /**
      * 临时把按键区高度改成别的值再还原。
-     * 14 键全拼这类「顶部要压一条筛选胶囊条」的布局，需要按「总高度 - 胶囊条」重新生成键位几何，
-     * 否则整块键盘会被容器按 skbHeight 裁掉最后一行。
      */
     fun withSkbHeight(tempHeight: Int, block: () -> Unit) {
         val real = skbHeight

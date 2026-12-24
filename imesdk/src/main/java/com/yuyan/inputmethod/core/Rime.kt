@@ -103,7 +103,7 @@ class Rime(fullCheck: Boolean) {
         /**
          * 只把按键送进引擎、不抓上下文。
          * 每次抓上下文都会把整页候选（默认 100 条）从 native 拷成对象，
-         * 14 键要一次性灌好几条读音，逐键抓会白白造出成百上千个对象、直接卡 UI。
+         * 逐键抓会白白造出大量对象、直接卡 UI。
          */
         @JvmStatic
         fun processKeyQuiet(keycode: Int, mask: Int): Boolean {
@@ -121,7 +121,7 @@ class Rime(fullCheck: Boolean) {
         @JvmStatic
         fun refreshContext() = updateContext()
 
-        /** 调整一页候选条数：14 键试读音时先调小，省掉一次拷上百条候选的开销 */
+        /** 调整一页候选条数：先调小，省掉一次拷上百条候选的开销 */
         fun setPageSize(size: Int) = setRimePageSize(size)
 
         /** 最近一次抓到的上下文（不触发 native 调用） */

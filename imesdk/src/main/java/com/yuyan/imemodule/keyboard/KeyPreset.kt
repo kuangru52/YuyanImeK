@@ -242,51 +242,6 @@ object KeyPreset {
 
     val lx17GedaoKeyNumberPreset: Map<Int, Array<String>> = lx17GedaoKeyPreset
 
-    // 14 键全拼：全拼字母按 QWERTY 顺序两两并到一格，键面左右各一个字母，点左半打左字母、右半打右字母。
-    // 5 + 5 + 4 = 14 个字母格，覆盖 26 个字母，底栏沿用 17 键那一套（符号/123/逗号/空格/中英/回车）。
-    val pinyin14KeyPreset: Map<Int, Array<String>> = hashMapOf(
-        KeyEvent.KEYCODE_Q to arrayOf("Q W", "1"),
-        KeyEvent.KEYCODE_E to arrayOf("E R", "2"),
-        KeyEvent.KEYCODE_T to arrayOf("T Y", "3"),
-        KeyEvent.KEYCODE_U to arrayOf("U I", "4"),
-        KeyEvent.KEYCODE_O to arrayOf("O P", "5"),
-        KeyEvent.KEYCODE_A to arrayOf("A S", "6"),
-        KeyEvent.KEYCODE_D to arrayOf("D F", "7"),
-        KeyEvent.KEYCODE_G to arrayOf("G H", "8"),
-        KeyEvent.KEYCODE_J to arrayOf("J K", "9"),
-        KeyEvent.KEYCODE_L to arrayOf("L", "0"),
-        KeyEvent.KEYCODE_APOSTROPHE to arrayOf("分词", "'"),
-        KeyEvent.KEYCODE_Z to arrayOf("Z X", "°"),
-        KeyEvent.KEYCODE_C to arrayOf("C V", "@"),
-        KeyEvent.KEYCODE_B to arrayOf("B N", "!"),
-        KeyEvent.KEYCODE_M to arrayOf("M", "?"),
-        InputModeSwitcher.USER_KEYCODE_COMMA_EMOJI to arrayOf("，"),
-        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA to arrayOf("，", "。"),
-        InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD to arrayOf("。", "，"),
-        KeyEvent.KEYCODE_SPACE to arrayOf("空格", "En"),
-        InputModeSwitcher.USER_KEYCODE_SYMBOL to arrayOf("符号"),
-        InputModeSwitcher.USER_KEYCODE_NUMBER to arrayOf("123"),
-        InputModeSwitcher.USER_KEYCODE_EMOJI to arrayOf("表情"),
-    )
-
-    val pinyin14KeyNumberPreset: Map<Int, Array<String>> = pinyin14KeyPreset
-
-    /** 14 键全拼：每格「右半区字母」的键码（0 表示该格只有一个字母） */
-    val pinyin14AltCode: Map<Int, Int> = hashMapOf(
-        KeyEvent.KEYCODE_Q to KeyEvent.KEYCODE_W,
-        KeyEvent.KEYCODE_E to KeyEvent.KEYCODE_R,
-        KeyEvent.KEYCODE_T to KeyEvent.KEYCODE_Y,
-        KeyEvent.KEYCODE_U to KeyEvent.KEYCODE_I,
-        KeyEvent.KEYCODE_O to KeyEvent.KEYCODE_P,
-        KeyEvent.KEYCODE_A to KeyEvent.KEYCODE_S,
-        KeyEvent.KEYCODE_D to KeyEvent.KEYCODE_F,
-        KeyEvent.KEYCODE_G to KeyEvent.KEYCODE_H,
-        KeyEvent.KEYCODE_J to KeyEvent.KEYCODE_K,
-        KeyEvent.KEYCODE_Z to KeyEvent.KEYCODE_X,
-        KeyEvent.KEYCODE_C to KeyEvent.KEYCODE_V,
-        KeyEvent.KEYCODE_B to KeyEvent.KEYCODE_N,
-    )
-
     val t9PYKeyPreset: Map<Int, Array<String>> = hashMapOf(
         KeyEvent.KEYCODE_0 to arrayOf("0"),  // 数字键盘使用
         KeyEvent.KEYCODE_A to arrayOf("ABC", "2"),
