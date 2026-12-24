@@ -1541,6 +1541,19 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     }
                 }
             }
+            InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 -> {
+                val ch = keyChar.toChar()
+                when {
+                    ch in 'a'..'z' || ch in 'A'..'Z' ->
+                        com.yuyan.inputmethod.util.Pinyin14Codec.merged(ch.lowercaseChar().toString())
+                    ch.isDigit() -> ch.toString()
+                    keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ->
+                        com.yuyan.inputmethod.util.Pinyin14Codec.merged(
+                            ('a' + (keyCode - KeyEvent.KEYCODE_A)).toString()
+                        )
+                    else -> ""
+                }
+            }
             else -> {
                 val ch = keyChar.toChar()
                 if (ch != Character.MIN_VALUE && ch.code > 32) {
