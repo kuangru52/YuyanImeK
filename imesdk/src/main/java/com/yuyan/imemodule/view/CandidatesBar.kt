@@ -41,6 +41,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.RecyclerView.OnScrollListener
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.BuildConfig
 import com.yuyan.imemodule.adapter.CandidatesBarAdapter
 import com.yuyan.imemodule.adapter.CandidatesMenuAdapter
 import com.yuyan.imemodule.manager.InputModeSwitcher
@@ -1177,7 +1178,13 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
 
     private fun applyThemeLogo(view: ImageView?, accentColor: Int) {
         view ?: return
-        view.setImageResource(R.drawable.ic_sdk_launcher_transparent)
+        // Debug 版用大写 K 角标与 Release 版（小燕子）区分；Release 保持原图标
+        val logoRes = if (BuildConfig.DEBUG) {
+            R.drawable.ic_sdk_launcher_transparent_k
+        } else {
+            R.drawable.ic_sdk_launcher_transparent
+        }
+        view.setImageResource(logoRes)
         view.background = null
         val safeColor = if (accentColor == Color.TRANSPARENT || accentColor == 0) 0xff10B981.toInt() else accentColor
         view.imageTintList = ColorStateList.valueOf(safeColor)
