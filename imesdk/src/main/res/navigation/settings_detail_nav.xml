@@ -68,7 +68,7 @@
     <fragment
         android:id="@+id/phrasesSettingsFragment"
         android:name="com.yuyan.imemodule.ui.fragment.PhrasesSettingsFragment"
-        android:label="个性化短语" />
+        android:label="常用语" />
     <fragment
         android:id="@+id/keyCustomizationFragment"
         android:name="com.yuyan.imemodule.ui.fragment.KeyCustomizationFragment"

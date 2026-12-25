@@ -2,8 +2,6 @@ package com.yuyan.imemodule.view
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.widget.LinearLayout
@@ -12,12 +10,10 @@ import androidx.core.view.setPadding
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.libs.pinyin4j.PinyinHelper
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.view.widget.ImeEditText
-import com.yuyan.inputmethod.util.LX17PinYinUtils
-import com.yuyan.inputmethod.util.T9PinYinUtils
+import com.yuyan.inputmethod.PhraseStore
 import splitties.dimensions.dp
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.lParams
@@ -66,18 +62,6 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
 
     fun handleAddPhrasesView() {
         mEtPhrases.requestFocus()
-        mEtPhrases.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(editable: Editable) {
-                val headChar = PinyinHelper.getPinYinHeadChar(editable.toString().take(4)).lowercase()
-                if (headChar.isNotBlank()) {
-                    val code = layoutCode(headChar)
-                    mEtPhrasesQuickCode.setText(code)
-                    mEtPhrasesQuickCode.setSelection(code.length)
-                }
-            }
-        })
     }
 
     fun clearPhrasesContent() {
@@ -87,26 +71,22 @@ class EditPhrasesView(context: Context) : LinearLayout(context){
 
     fun addPhrasesHandle() {
         val content = mEtPhrases.text.toString().trim()
-        if(content.isNotBlank()) {
+        if (content.isNotBlank()) {
+            // 输入码可留空：码为空时传空列表，只保存短语内容
             val code = mEtPhrasesQuickCode.text.toString().trim()
-                .ifBlank { layoutCode(PinyinHelper.getPinYinHeadChar(content.take(4)).lowercase()) }
-            if (code.isNotBlank()) {
-                com.yuyan.inputmethod.PhraseStore.add(listOf(code.lowercase()), content)
-            }
+            val codes = if (code.isNotBlank()) listOf(code) else emptyList()
+            PhraseStore.add(codes, content)
             KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
         }
     }
 
-    private fun layoutCode(head: String): String {
-        return head
-    }
-
     fun setExtraData(extra: com.yuyan.inputmethod.PhraseStore.Entry) {
         val content = extra.content
+        val codes = extra.codes.joinToString(",")
         mEtPhrases.setText(content)
         mEtPhrases.setSelection(content.length)
-        mEtPhrasesQuickCode.setText(extra.displayCodes)
-        mEtPhrasesQuickCode.setSelection(extra.displayCodes.length)
+        mEtPhrasesQuickCode.setText(codes)
+        mEtPhrasesQuickCode.setSelection(codes.length)
     }
 
     fun commitText(text:String) {

@@ -508,7 +508,10 @@ object UserDataBackupManager {
     private fun importPhrases(entries: List<BackupPhrase>, mode: ImportMode): Int {
         if (entries.isEmpty()) return 0
         ensureEngineStarted()
-        if (mode == ImportMode.OVERWRITE) runCatching { Rime.clearPhrases() }
+        if (mode == ImportMode.OVERWRITE) {
+            runCatching { Rime.clearPhrases() }
+            PhraseStore.clearLocal()
+        }
         val existing = if (mode == ImportMode.MERGE) {
             PhraseStore.list().mapTo(mutableSetOf()) { it.content }
         } else {
@@ -516,11 +519,10 @@ object UserDataBackupManager {
         }
         var imported = 0
         for (entry in entries) {
-            if (entry.content.isEmpty() || entry.codes.isEmpty()) continue
+            // 输入码可留空：只要求短语内容非空
+            if (entry.content.isEmpty()) continue
             if (entry.content in existing) continue
-            val csv = entry.codes.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
-            if (csv.isEmpty()) continue
-            if (runCatching { Rime.addPhrase(csv, entry.content, entry.keep) }.getOrDefault(false)) {
+            if (runCatching { PhraseStore.add(entry.codes, entry.content, entry.keep) }.getOrDefault(false)) {
                 imported++
             }
         }
@@ -532,7 +534,7 @@ object UserDataBackupManager {
                 PhraseStore.list()
                     .map { it.content }
                     .filter { it.isNotEmpty() && it !in backupContents }
-                    .forEach { extra -> runCatching { Rime.removePhrase(extra) } }
+                    .forEach { extra -> runCatching { PhraseStore.remove(extra) } }
             }
         }
         return imported
@@ -550,7 +552,8 @@ object UserDataBackupManager {
             val keep = fields[1].trim() == "1"
             val updatedAt = fields[2].trim().toLongOrNull() ?: 0L
             val content = unescapePhraseField(fields[3])
-            if (codes.isNotEmpty() && content.isNotEmpty()) {
+            // 输入码可留空：只要求短语内容非空
+            if (content.isNotEmpty()) {
                 result += BackupPhrase(codes, content, keep, updatedAt)
             }
         }

@@ -412,9 +412,6 @@ class KeyboardLoaderUtil private constructor() {
         // 中英切换方式=按键时，乱序17（顶筛/左筛/中筛）与英文26键底栏各插入一个独立的中英切换键
         val languageKeyEnabled = AppPrefs.getInstance().keyboardSetting.switchLanguageMode.getValue() == SwitchLanguageMode.KEY
         val t9Keys = when(skbValue){
-            InputModeSwitcher.MASK_SKB_LAYOUT_HANDWRITING -> {
-                createT9Keys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER, KeyEvent.KEYCODE_SPACE))
-            }
             InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN, InputModeSwitcher.MASK_SKB_LAYOUT_STROKE ->{
                 createT9Keys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
                         KeyEvent.KEYCODE_SPACE, InputModeSwitcher.USER_KEYCODE_LANG))

@@ -11,6 +11,7 @@ import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.displayName
 import com.yuyan.imemodule.ui.fragment.theme.ResponsiveThemeListView
 import com.yuyan.imemodule.ui.fragment.theme.SimpleThemeListAdapter
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.ICardPreferenceItem
 
 class ThemeSelectPreference(context: Context, private val defaultTheme: Theme) :
@@ -68,6 +69,7 @@ class ThemeSelectPreference(context: Context, private val defaultTheme: Theme) :
             .setTitle(title)
             .setView(view)
             .show()
+        dialog?.let { DialogStyleUtils.centerTitle(it) }
     }
 
 }

@@ -9,6 +9,7 @@ import androidx.preference.EditTextPreferenceDialogFragmentCompat
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.prefs.fixDialogMargin
 import com.yuyan.imemodule.prefs.restore
+import com.yuyan.imemodule.utils.DialogStyleUtils
 
 class CsEditTextPreferenceDialogFragment : EditTextPreferenceDialogFragmentCompat() {
     override fun onPrepareDialogBuilder(builder: AlertDialog.Builder) {
@@ -17,6 +18,11 @@ class CsEditTextPreferenceDialogFragment : EditTextPreferenceDialogFragmentCompa
             p.restore()
         }
         super.onPrepareDialogBuilder(builder)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (dialog as? AlertDialog)?.let { DialogStyleUtils.centerTitle(it) }
     }
 
     override fun onBindDialogView(view: View) {

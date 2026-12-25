@@ -111,12 +111,6 @@ object InputModeSwitcher {
 
     /**
      * A kind of soft keyboard layout. An input mode should be anded with
-     * [.MASK_SKB_LAYOUT] to get its soft keyboard layout. 指明手写键
-     */
-    const val MASK_SKB_LAYOUT_HANDWRITING = 0x3000
-
-    /**
-     * A kind of soft keyboard layout. An input mode should be anded with
      * [.MASK_SKB_LAYOUT] to get its soft keyboard layout. 指明标准的传统键盘
      */
     const val MASK_SKB_LAYOUT_QWERTY_ABC = 0x4000
@@ -289,6 +283,27 @@ object InputModeSwitcher {
         saveInputMode(inputMode)
         InputDispatcher.initImeSchema(value.second, force = true)
         KeyboardManager.instance.switchKeyboard(skbImeLayout)
+    }
+
+    /**
+     * 仅在设置页（Activity 上下文，IME 尚未激活）为常用语录入临时切到全键拼音，
+     * 只写持久化偏好，不触碰 KeyboardManager / 引擎 schema；退出时用
+     * [restorePhraseEditMode] 恢复。返回进入前的原始模式与方案。
+     */
+    fun capturePhraseEditMode(): Pair<Int, String> =
+        Pair(getInstance().internal.inputMethodPinyinMode.getValue(),
+            getInstance().internal.pinyinModeRime.getValue())
+
+    fun applyQwertyForPhraseEdit() {
+        getInstance().internal.inputMethodPinyinMode.setValue(MASK_SKB_LAYOUT_QWERTY_PINYIN or MASK_LANGUAGE_CN)
+        getInstance().internal.pinyinModeRime.setValue(CustomConstant.SCHEMA_ZH_QWERTY)
+    }
+
+    fun restorePhraseEditMode(saved: Pair<Int, String>) {
+        getInstance().internal.inputMethodPinyinMode.setValue(saved.first)
+        if (saved.second.isNotEmpty()) {
+            getInstance().internal.pinyinModeRime.setValue(saved.second)
+        }
     }
 
     // 记录SHIFT点击时间，作为双击判断

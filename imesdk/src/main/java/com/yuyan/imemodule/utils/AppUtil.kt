@@ -52,6 +52,9 @@ object AppUtil {
     fun launchSettingsToPrefix(context: Context, arguments: Bundle? = null) =
         launchMainToDest(context, R.id.sidebarSymbolFragment, arguments)
 
+    fun launchSettingsToPhrases(context: Context) =
+        launchMainToDest(context, R.id.dictSettingsFragment)
+
     fun exit() {
         exitProcess(0)
     }

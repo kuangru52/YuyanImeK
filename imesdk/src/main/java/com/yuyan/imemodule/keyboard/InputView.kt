@@ -92,6 +92,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private val appPrefs = getInstance()
     private var chinesePredictionMode = ChineseAssociationMode.CONTINUOUS
     var isAddPhrases = false
+    private var phrasesSavedMode: Int = 0
+    private var phrasesSavedSchema: String = ""
     var isInternalOperation = false
     var isCursorSwiping = false
     private val mChoiceNotifier = ChoiceNotifier()
@@ -1900,6 +1902,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         if (skbMenuMode == SkbMenuMode.AddPhrases) {
             isAddPhrases = true
+            phrasesSavedMode = appPrefs.internal.inputMethodPinyinMode.getValue()
+            phrasesSavedSchema = appPrefs.internal.pinyinModeRime.getValue()
+            InputModeSwitcher.switchModeForSetting(Pair(InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN, CustomConstant.SCHEMA_ZH_QWERTY))
             KeyboardManager.instance.switchKeyboard(InputModeSwitcher.skbImeLayout)
             initView(context)
             imeGlassBlurWindow?.dispose()
@@ -2231,30 +2236,27 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (clipboard.clipboardSuggestion.getValue()) {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
+                        val dao = DataBaseKT.instance.clipboardDao()
+                        // 兜底：后台监听有时读不到剪贴板，这里把当前系统剪贴板内容补入库
                         val clipManager = context.clipboardManager
-                        if (clipManager.hasPrimaryClip()) {
-                            val clipItem = clipManager.primaryClip?.getItemAt(0)?.text?.toString()
-                            if (!clipItem.isNullOrBlank()) {
-                                val trimmed = clipItem.take(20000)
-                                val internal = appPrefs.internal
-                                val lastContent = internal.clipboardUpdateContent.getValue()
-                                if (trimmed != lastContent) {
-                                    DataBaseKT.instance.clipboardDao().insert(Clipboard(content = trimmed))
-                                    com.yuyan.imemodule.manager.ClipboardRetention.trim()
-                                    internal.clipboardUpdateTime.setValue(System.currentTimeMillis())
-                                    internal.clipboardUpdateContent.setValue(trimmed)
-                                }
-                                val updateTime = internal.clipboardUpdateTime.getValue()
-                                val timeoutSec = clipboard.clipboardItemTimeout.getValue()
-                                val elapsedMs = System.currentTimeMillis() - updateTime
-                                // 同一次复制只在第一次弹键盘时联想一次，避免反复弹同一条
-                                val shownTime = internal.clipboardSuggestShownTime.getValue()
-                                if (updateTime > shownTime && elapsedMs <= timeoutSec * 1000L) {
-                                    internal.clipboardSuggestShownTime.setValue(updateTime)
-                                    withContext(Dispatchers.Main) {
-                                        showSymbols(arrayOf(trimmed))
-                                    }
-                                }
+                        val clipItem = clipManager.primaryClip?.getItemAt(0)?.text?.toString()
+                        if (!clipItem.isNullOrBlank()) {
+                            val trimmed = clipItem.take(20000)
+                            val latest = dao.getLatest()
+                            if (latest == null || latest.content != trimmed) {
+                                dao.insert(Clipboard(content = trimmed))
+                                com.yuyan.imemodule.manager.ClipboardRetention.trim()
+                            }
+                        }
+                        // 对齐原版：以数据库最新记录的时间戳作为水位，避免 SP 水位残留 / 多进程不一致导致不联想
+                        val latest = dao.getLatest()
+                        val shownTime = appPrefs.internal.clipboardSuggestShownTime.getValue()
+                        val timeoutMs = clipboard.clipboardItemTimeout.getValue() * 1000L
+                        if (latest != null && latest.time > shownTime
+                            && System.currentTimeMillis() - latest.time <= timeoutMs) {
+                            appPrefs.internal.clipboardSuggestShownTime.setValue(latest.time)
+                            withContext(Dispatchers.Main) {
+                                showSymbols(arrayOf(latest.content))
                             }
                         }
                     } catch (_: Exception) {}
@@ -2299,6 +2301,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (isAddPhrases) {
             isAddPhrases = false
             mAddPhrasesLayout.addPhrasesHandle()
+            if (phrasesSavedMode != 0) {
+                InputModeSwitcher.switchModeForSetting(Pair(phrasesSavedMode, phrasesSavedSchema))
+                phrasesSavedMode = 0
+            }
             initView(context)
         imeGlassBlurWindow?.dispose()
         imeGlassBlurWindow = com.yuyan.imemodule.service.ImeGlassBlurWindow(context) { this.rootView }

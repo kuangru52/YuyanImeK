@@ -117,19 +117,9 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     private fun openPopupIfRequired() {
         if(mCurrentKey != null) {
             val softKey = mCurrentKey!!
-            if (isSpaceKey(softKey)) {
-                if (AppPrefs.getInstance().keyboardSetting.spaceLongPressVoiceInput.getValue()) {
-                    removeMessages()
-                    mLongPressKey = true
-                    mAbortKey = true
-                    dismissPreview()
-                    mService?.imeService?.startSpaceVoiceRecognition()
-                    return
-                }
-            }
             val viewTop = this.top
             val keyboardSymbol = AppPrefs.getInstance().keyboardSetting.keyboardSymbol.getValue()
-            if (softKey.getkeyLabel().isNotBlank() && softKey.code != InputModeSwitcher.USER_KEYCODE_COMMA_EMOJI ) {
+            if (!isSpaceKey(softKey) && softKey.getkeyLabel().isNotBlank() && softKey.code != InputModeSwitcher.USER_KEYCODE_COMMA_EMOJI ) {
                 val keyLabel = if (InputModeSwitcher.isLower) softKey.keyLabel.lowercase() else softKey.keyLabel
                 val designPreset = setOf("，", "。", ",", ".")
                 val smallLabel = if(designPreset.any { it == keyLabel } || !keyboardSymbol) "" else softKey.getmKeyLabelSmall()

@@ -491,76 +491,69 @@ object DictDecoder {
      */
     fun chooseDecodingCandidate(candId: Int): String {
         var candidate = ""
-        val isHandWriting = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_HANDWRITING
         val currentList = candidatesLiveData.value ?: emptyList()
         val wasAssociate = isAssociate
 
-        if (!isHandWriting) {
-            val showCandidates = RimeEngine.showCandidates
-            val rawRimeIndex = candId
+        val showCandidates = RimeEngine.showCandidates
+        val rawRimeIndex = candId
 
-            if (rawRimeIndex >= 0) {
-                val chosenItem = if (candId in currentList.indices) currentList[candId] else null
+        if (rawRimeIndex >= 0) {
+            val chosenItem = if (candId in currentList.indices) currentList[candId] else null
 
-                val realIndexToPass = if (chosenItem != null && showCandidates.isNotEmpty()) {
-                    val candidateItem = showCandidates.getOrNull(candId)
-                    if (candidateItem != null && candidateItem.text == chosenItem.text) {
-                        candId
-                    } else {
-                        val idxByText = showCandidates.indexOfFirst { it.text == chosenItem.text }
-                        if (idxByText != -1) idxByText else candId
-                    }
-                } else candId
+            val realIndexToPass = if (chosenItem != null && showCandidates.isNotEmpty()) {
+                val candidateItem = showCandidates.getOrNull(candId)
+                if (candidateItem != null && candidateItem.text == chosenItem.text) {
+                    candId
+                } else {
+                    val idxByText = showCandidates.indexOfFirst { it.text == chosenItem.text }
+                    if (idxByText != -1) idxByText else candId
+                }
+            } else candId
 
-                val safeIndex = realIndexToPass.coerceIn(0, showCandidates.size.coerceAtLeast(1) - 1)
-                val englishOffset = if (safeIndex > 0 && showCandidates.isNotEmpty()) {
-                    var count = 0
-                    for (i in 0 until safeIndex) {
-                        if (showCandidates.getOrNull(i)?.comment == "🔤") count++
-                    }
-                    count
-                } else 0
-                val realRimeIndex = (realIndexToPass - englishOffset).coerceAtLeast(0)
+            val safeIndex = realIndexToPass.coerceIn(0, showCandidates.size.coerceAtLeast(1) - 1)
+            val englishOffset = if (safeIndex > 0 && showCandidates.isNotEmpty()) {
+                var count = 0
+                for (i in 0 until safeIndex) {
+                    if (showCandidates.getOrNull(i)?.comment == "🔤") count++
+                }
+                count
+            } else 0
+            val realRimeIndex = (realIndexToPass - englishOffset).coerceAtLeast(0)
 
-                val selectedWord = RimeEngine.selectCandidate(realRimeIndex)
-                val newCandidates = RimeEngine.showCandidates
-                val clickedText = if (candId in currentList.indices) currentList[candId].text else selectedWord.orEmpty()
+            val selectedWord = RimeEngine.selectCandidate(realRimeIndex)
+            val newCandidates = RimeEngine.showCandidates
+            val clickedText = if (candId in currentList.indices) currentList[candId].text else selectedWord.orEmpty()
 
-                // 选择候选词后更新笔画筛选：若拼音输入全部完结上屏则清空；若尚有剩余未上屏拼音，则按已选字数顺延消费对应的笔画数
-                if (activeStrokeFilterSequence.isNotEmpty()) {
-                    if (RimeEngine.showComposition.isBlank()) {
-                        activeStrokeFilterSequence.clear()
-                    } else {
-                        val consumedCount = clickedText.length.coerceAtMost(activeStrokeFilterSequence.size)
-                        repeat(consumedCount) {
-                            if (activeStrokeFilterSequence.isNotEmpty()) {
-                                activeStrokeFilterSequence.removeAt(0)
-                            }
+            // 选择候选词后更新笔画筛选：若拼音输入全部完结上屏则清空；若尚有剩余未上屏拼音，则按已选字数顺延消费对应的笔画数
+            if (activeStrokeFilterSequence.isNotEmpty()) {
+                if (RimeEngine.showComposition.isBlank()) {
+                    activeStrokeFilterSequence.clear()
+                } else {
+                    val consumedCount = clickedText.length.coerceAtMost(activeStrokeFilterSequence.size)
+                    repeat(consumedCount) {
+                        if (activeStrokeFilterSequence.isNotEmpty()) {
+                            activeStrokeFilterSequence.removeAt(0)
                         }
                     }
                 }
-                val fullCommit = RimeEngine.preCommitText.ifEmpty { clickedText }
-                val incrementalCommit = if (sessionCommittedText.isNotEmpty() && fullCommit.startsWith(sessionCommittedText)) {
-                    fullCommit.substring(sessionCommittedText.length)
-                } else {
-                    fullCommit
-                }
-                if (incrementalCommit.isNotEmpty() && !wasAssociate) {
-                    sessionCommittedText += incrementalCommit
-                }
-                candidate = incrementalCommit
-
-                if (newCandidates.isNotEmpty()) {
-                    updateDecodingCandidate()
-                } else {
-                    updateCandidatesValue(emptyList())
-                }
-                justCommittedAssociateWord = wasAssociate
             }
-        } else { // 手写
-            candidate = if (candId in currentList.indices) currentList[candId].text else ""
-            justCommittedAssociateWord = false
-            reset()
+            val fullCommit = RimeEngine.preCommitText.ifEmpty { clickedText }
+            val incrementalCommit = if (sessionCommittedText.isNotEmpty() && fullCommit.startsWith(sessionCommittedText)) {
+                fullCommit.substring(sessionCommittedText.length)
+            } else {
+                fullCommit
+            }
+            if (incrementalCommit.isNotEmpty() && !wasAssociate) {
+                sessionCommittedText += incrementalCommit
+            }
+            candidate = incrementalCommit
+
+            if (newCandidates.isNotEmpty()) {
+                updateDecodingCandidate()
+            } else {
+                updateCandidatesValue(emptyList())
+            }
+            justCommittedAssociateWord = wasAssociate
         }
         return candidate
     }

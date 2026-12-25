@@ -1,8 +1,10 @@
 package com.yuyan.imemodule.service
 
+import android.app.ActivityManager
 import android.content.ClipDescription
 import android.content.ClipboardManager.OnPrimaryClipChangedListener
 import android.os.Build
+import android.os.Process
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.database.entry.Clipboard
@@ -10,13 +12,14 @@ import com.yuyan.imemodule.manager.PrivacyManager
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.clipboardManager
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
-import kotlin.math.max
 
 /**
  * 剪切板监听（安全加固与隐私过滤版）：
  * 1. 过滤 Android 13+ (API 33) 敏感剪贴内容（如密码管理器、双重验证码等 IS_SENSITIVE 标记），杜绝敏感凭据泄露。
  * 2. 增加 SecurityException 与 DeadSystemException 全面异常兜底，防止系统未授权或无焦点读取导致输入法闪退。
  * 3. 异步 I/O 写入与重复记录去重，防止磁盘 I/O 阻塞 UI 主线程。
+ *
+ * 只在输入法主进程注册监听；语音推理（:asr）独立进程不重复注册、不写剪贴板库。
  */
 object ClipboardHelper : OnPrimaryClipChangedListener {
 
@@ -24,9 +27,22 @@ object ClipboardHelper : OnPrimaryClipChangedListener {
     private var lastCopiedText: String? = null
 
     fun init() {
+        if (isAsrProcess()) return
         try {
             Launcher.instance.context.clipboardManager.addPrimaryClipChangedListener(this)
         } catch (_: Throwable) {}
+    }
+
+    private fun isAsrProcess(): Boolean {
+        return try {
+            val am = Launcher.instance.context
+                .getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager
+            val name = am.runningAppProcesses
+                ?.firstOrNull { it.pid == Process.myPid() }?.processName
+            name != null && name.endsWith(":asr")
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     override fun onPrimaryClipChanged() {

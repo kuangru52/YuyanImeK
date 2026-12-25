@@ -74,8 +74,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 val timeoutSec = getInstance().clipboard.clipboardItemTimeout.getValue()
                 val elapsedMs = System.currentTimeMillis() - updateTime
                 if (elapsedMs <= (timeoutSec * 1000L)) {
-                    // 标记已展示的复制时间水位，重复的复制内容不再反复联想
-                    getInstance().internal.clipboardSuggestShownTime.setValue(updateTime)
+                    // 对齐原版：即时弹出不写展示水位，水位只由 onStartInputView 按数据库记录时间戳维护，
+                    // 避免把晚于 DB 记录时间的 currentTimeMillis() 写进水位，导致下次弹键盘不再联想。
                     if (KeyboardManager.instance.currentContainer is ClipBoardContainer
                         && (KeyboardManager.instance.currentContainer as ClipBoardContainer).getMenuMode() == SkbMenuMode.ClipBoard
                     ) {

@@ -9,6 +9,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.utils.getGlobalSettings
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +59,7 @@ fun LifecycleCoroutineScope.withLoadingDialog(context: Context, @StringRes title
     val loadingJob = launch {
         delay(threshold)
         loadingDialog = context.ProgressBarDialogIndeterminate(title).show()
+        loadingDialog?.let { DialogStyleUtils.centerTitle(it) }
     }
     launch {
         action()

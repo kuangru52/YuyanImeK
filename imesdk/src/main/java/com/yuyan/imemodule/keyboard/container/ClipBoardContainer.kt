@@ -28,7 +28,11 @@ import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.libs.recyclerview.SwipeRecyclerView
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
+import com.yuyan.imemodule.service.PhraseLayoutPopup
+import com.yuyan.imemodule.utils.AppUtil
 import com.yuyan.imemodule.utils.DevicesUtils
+import com.yuyan.inputmethod.PhraseLayoutKey
+import com.yuyan.inputmethod.PhraseLayoutStore
 import splitties.dimensions.dp
 import splitties.views.textResource
 
@@ -109,12 +113,13 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
 
         val textColor = activeTheme.keyTextColor
 
-        // 2. 常用语右侧 +号按钮 (添加常用语)
+        // 2. 常用语右侧设置按钮 (进入 设置 → 用户词库 → 常用语，编辑/添加短语)
+        // 尺寸与下边条目行的展开箭头一致（26dp 框、4dp 内边距），右边沿对齐
         btnAddPhrases = ImageView(context).apply {
             id = generateViewId()
-            setImageResource(R.drawable.ic_menu_plus)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            layoutParams = RelativeLayout.LayoutParams(dp(30), dp(30)).apply {
+            setImageResource(R.drawable.ic_menu_setting)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = RelativeLayout.LayoutParams(dp(26), dp(26)).apply {
                 addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
                 addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
                 marginEnd = dp(4)
@@ -122,7 +127,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             drawable?.setTint(textColor)
             visibility = GONE // 默认隐藏，仅在【常用语】选项卡下且非多选模式时显示
             setOnClickListener {
-                inputView.onSettingsMenuClick(SkbMenuMode.AddPhrases)
+                AppUtil.launchSettingsToPhrases(context)
             }
         }
 
@@ -318,6 +323,26 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         addView(overlayHost)
     }
 
+    /** 常用语长按：弹出「生效方案」多选框，可排除某个输入方案 */
+    private fun showPhraseLayoutDialog(pos: Int) {
+        val adapter = currentAdapter ?: return
+        val data = adapter.getDatas().getOrNull(pos) ?: return
+        val content = data.content
+        val options = PhraseLayoutKey.entries.toList()
+        val excluded = PhraseLayoutStore.excluded(content)
+        PhraseLayoutPopup.show(
+            anchor = inputView,
+            title = "生效方案",
+            content = content,
+            options = options,
+            excluded = excluded
+        ) { newExcluded ->
+            options.forEach { key ->
+                PhraseLayoutStore.setExcluded(content, key, key in newExcluded)
+            }
+        }
+    }
+
     /** 弹出某一条的单条操作：仅作用于这一条 */
     private fun showRowActions(position: Int, anchor: View) {
         val adapter = currentAdapter ?: return
@@ -325,11 +350,8 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         rowActionIndex = position
         adapter.highlightPosition = position
         rowBtnPin.setImageResource(
-            if (itemMode == SkbMenuMode.ClipBoard) {
-                if (data.isKeep == 1) R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32
-            } else {
-                R.drawable.ic_clip_edit
-            }
+            if (data.isKeep == 1) R.drawable.ic_baseline_untop_circle_32
+            else R.drawable.ic_baseline_top_circle_32
         )
         rowBtnPin.drawable?.setTint(activeTheme.accentKeyTextColor)
 
@@ -376,11 +398,11 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             showClipBoardView(SkbMenuMode.ClipBoard)
         } else {
             val content = data.content
+            val newKeep = data.isKeep != 1
             hideRowActions()
-            inputView.onSettingsMenuClick(
-                SkbMenuMode.AddPhrases,
-                com.yuyan.inputmethod.PhraseStore.list().firstOrNull { it.content == content }
-            )
+            com.yuyan.inputmethod.PhraseStore.setKeep(content, newKeep)
+            DevicesUtils.tryVibrate(this)
+            showClipBoardView(SkbMenuMode.Phrases)
         }
     }
 
@@ -505,7 +527,9 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             com.yuyan.imemodule.manager.ClipboardRetention.trim()
             DataBaseKT.instance.clipboardDao().getAll().toMutableList()
         } else {
-            com.yuyan.inputmethod.PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()
+            com.yuyan.inputmethod.PhraseStore.list().map { line ->
+                Clipboard(line.content, if (line.keep) 1 else 0)
+            }.toMutableList()
         }
         val manager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
         mRVSymbolsView.layoutManager = manager
@@ -514,6 +538,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
             rootLayoutAddEmptyView()
         }
         val adapter = ClipBoardAdapter(context, copyContents).apply {
+            mode = itemMode
             onItemClickListener = { pos ->
                 inputView.commitClipboardText(copyContents[pos].content)
                 if (!CustomConstant.lockClipBoardEnable) KeyboardManager.instance.switchKeyboard()
@@ -532,6 +557,7 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
                 btnDeleteSelected.text = "删除($count)"
                 btnSelectAll.text = if (selectedPositions.size == itemCount && itemCount > 0) "取消全选" else "全选"
             }
+            onPhrasesLongClick = { pos -> showPhraseLayoutDialog(pos) }
         }
         currentAdapter = adapter
         // 行内不再用侧滑：单条操作走行尾「三个点」弹出的小面板

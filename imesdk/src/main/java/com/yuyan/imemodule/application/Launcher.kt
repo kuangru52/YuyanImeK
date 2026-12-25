@@ -152,24 +152,8 @@ class Launcher {
             }
             if (rows.isNotEmpty()) DataBaseKT.instance.phraseDao().deleteAll()
 
-            // 键盘内“添加常用语”写过旧表，这里一并搬进引擎短语库，避免升级后老短语丢失
-            val quickRows = DataBaseKT.instance.quickPhraseDao().getAll()
-            var quickMigrated = 0
-            quickRows.forEach { row ->
-                val content = row.content.trim()
-                if (content.isNotEmpty() && content !in existing) {
-                    val code = com.yuyan.imemodule.libs.pinyin4j.PinyinHelper
-                        .getPinYinHeadChar(content.take(4)).lowercase()
-                    if (code.isNotBlank() && com.yuyan.inputmethod.PhraseStore.add(listOf(code), content)) {
-                        existing.add(content)
-                        quickMigrated++
-                    }
-                }
-            }
-            if (quickRows.isNotEmpty()) DataBaseKT.instance.quickPhraseDao().deleteAll()
-
-            if (migrated > 0 || quickMigrated > 0) {
-                android.util.Log.i("Launcher", "常用语已迁移到引擎短语库：$migrated + $quickMigrated 条")
+            if (migrated > 0) {
+                android.util.Log.i("Launcher", "常用语已迁移到引擎短语库：$migrated 条")
             }
         } catch (e: Exception) {
             e.printStackTrace()

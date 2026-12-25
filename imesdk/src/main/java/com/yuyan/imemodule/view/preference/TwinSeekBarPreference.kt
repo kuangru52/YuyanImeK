@@ -11,6 +11,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.edit
 import androidx.preference.DialogPreference
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.view.widget.setOnChangeListener
 import splitties.dimensions.dp
 import splitties.resources.resolveThemeAttribute
@@ -143,7 +144,7 @@ open class TwinSeekBarPreference @JvmOverloads constructor(
             primarySeekBar = addSeekBar(label, value, default, messageText)
             secondarySeekBar = addSeekBar(secondaryLabel, secondaryValue, secondaryDefault, primarySeekBar)
         }
-        AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setTitle(this@TwinSeekBarPreference.dialogTitle)
             .setView(dialogContent)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -160,6 +161,7 @@ open class TwinSeekBarPreference @JvmOverloads constructor(
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        DialogStyleUtils.centerTitle(dialog)
     }
 
     private fun setValue(primary: Int, secondary: Int) {

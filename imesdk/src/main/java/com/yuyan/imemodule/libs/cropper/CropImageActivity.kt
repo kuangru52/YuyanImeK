@@ -28,6 +28,7 @@ import com.yuyan.imemodule.libs.cropper.CropImageView.OnSetImageUriCompleteListe
 import com.yuyan.imemodule.libs.cropper.utils.getUriForFile
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.databinding.CropImageActivityBinding
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import java.io.File
 
 open class CropImageActivity : AppCompatActivity(), OnSetImageUriCompleteListener, OnCropImageCompleteListener {
@@ -189,7 +190,7 @@ open class CropImageActivity : AppCompatActivity(), OnSetImageUriCompleteListene
    * and customised with the app layout if you need.
    */
   open fun showImageSourceDialog(openSource: (Source) -> Unit) {
-    AlertDialog.Builder(this)
+    val dialog = AlertDialog.Builder(this)
       .setCancelable(false)
       .setOnKeyListener { _, keyCode, keyEvent ->
         if (keyCode == KeyEvent.KEYCODE_BACK && keyEvent.action == KeyEvent.ACTION_UP) {
@@ -206,6 +207,7 @@ open class CropImageActivity : AppCompatActivity(), OnSetImageUriCompleteListene
         ),
       ) { _, position -> openSource(if (position == 0) Source.CAMERA else Source.GALLERY) }
       .show()
+    DialogStyleUtils.centerTitle(dialog)
   }
 
   public override fun onStart() {

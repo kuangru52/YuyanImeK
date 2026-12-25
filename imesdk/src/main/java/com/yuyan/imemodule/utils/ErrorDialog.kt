@@ -9,12 +9,13 @@ import kotlinx.coroutines.withContext
 
 suspend fun Context.importErrorDialog(message: String) {
     withContext(Dispatchers.Main.immediate) {
-        AlertDialog.Builder(this@importErrorDialog)
+        val dialog = AlertDialog.Builder(this@importErrorDialog)
             .setTitle(R.string.import_error)
             .setMessage(message)
             .setPositiveButton(android.R.string.ok, null)
             .setIconAttribute(android.R.attr.alertDialogIcon)
             .show()
+        DialogStyleUtils.centerTitle(dialog)
     }
 }
 

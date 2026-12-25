@@ -18,6 +18,7 @@ import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
 import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.libs.recyclerview.SwipeMenuLayout
+import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.imemodule.utils.DevicesUtils.dip2px
 
@@ -42,6 +43,12 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
     val selectedPositions = HashSet<Int>()
     var onMultiSelectModeChanged: ((Boolean, Int) -> Unit)? = null
     var onItemClickListener: ((Int) -> Unit)? = null
+
+    /** 当前所在分栏：剪贴板 / 常用语，行尾三点都出置顶 / 删除 */
+    var mode: SkbMenuMode = SkbMenuMode.ClipBoard
+
+    /** 常用语长按回调：弹「生效布局」排除弹窗 */
+    var onPhrasesLongClick: ((Int) -> Unit)? = null
 
     /** 单条操作：点行尾「三个点」回调，参数为条目位置和锚点视图 */
     var onMoreClickListener: ((Int, View) -> Unit)? = null
@@ -97,29 +104,40 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
             }
         }
 
-        // 行尾「三个点」：点开只针对这一条，出置顶 / 删除（常用语为编辑 / 删除）
+        // 右侧按钮组：箭头 + 三点，整体固定贴右。三点隐藏（GONE）时箭头仍留在右侧，
+        // 不会因 RelativeLayout 对 GONE 锚点失效而退回左边；文本框只让位到这个容器左边，
+        // 文字和图标也不会互相压叠
+        val rightGroup = LinearLayout(mContext).apply {
+            id = View.generateViewId()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
+                addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
+            }
+        }
+        val rightGroupId = rightGroup.id
+
+        // 行尾展开箭头（三点左边）
+        val viewIvExpand = ImageView(mContext).apply {
+            setImageResource(R.drawable.ic_arrow_down_pretty)
+            setPadding(dip2px(4), dip2px(4), dip2px(4), dip2px(4))
+            layoutParams = LinearLayout.LayoutParams(dip2px(26), dip2px(26))
+        }
+
+        // 行尾「三个点」：最右，点开只针对这一条，出置顶 / 删除
         val viewIvMore = ImageView(mContext).apply {
             id = View.generateViewId()
             setImageResource(R.drawable.ic_menu_more_vert)
             setPadding(dip2px(2), dip2px(2), dip2px(2), dip2px(2))
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = RelativeLayout.LayoutParams(dip2px(26), dip2px(26)).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
-                addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
-            }
+            layoutParams = LinearLayout.LayoutParams(dip2px(26), dip2px(26))
         }
-        val moreBtnId = viewIvMore.id
-
-        val viewIvExpand = ImageView(mContext).apply {
-            setImageResource(R.drawable.ic_arrow_down_pretty)
-            setPadding(dip2px(4), dip2px(4), dip2px(4), dip2px(4))
-            layoutParams = RelativeLayout.LayoutParams(dip2px(26), dip2px(26)).apply {
-                addRule(RelativeLayout.START_OF, moreBtnId)
-                addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
-            }
-        }
-        val expandArrowId = View.generateViewId()
-        viewIvExpand.id = expandArrowId
+        rightGroup.addView(viewIvExpand)
+        rightGroup.addView(viewIvMore)
 
         val viewContext = EmojiTextView(mContext).apply {
             id = R.id.clipboard_adapter_content
@@ -129,7 +147,7 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             layoutParams = RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
                 addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
-                addRule(RelativeLayout.START_OF, expandArrowId)
+                addRule(RelativeLayout.START_OF, rightGroupId)
                 addRule(RelativeLayout.END_OF, circleId)
                 marginStart = dip2px(8)
                 marginEnd = dip2px(4)
@@ -141,8 +159,7 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
         mContainer.addView(viewCircleCheck)
         mContainer.addView(viewContext)
         mContainer.addView(viewIvTopTips)
-        mContainer.addView(viewIvExpand)
-        mContainer.addView(viewIvMore)
+        mContainer.addView(rightGroup)
         return SymbolHolder(mContainer, viewCircleCheck, viewIvExpand, viewIvMore)
     }
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
@@ -185,6 +202,7 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
         } else {
             holder.circleCheck.visibility = View.GONE
             holder.ivExpand.visibility = View.VISIBLE
+            // 剪切板与常用语行尾都保留三点：出置顶 / 删除
             holder.ivMore.visibility = View.VISIBLE
         }
 
@@ -236,6 +254,11 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
         // 展开后行内容会撑高，点击落点常常在行内容上，只挂外壳时第一下会被 SwipeMenuLayout
         // 的触摸处理吃掉，表现成「点一下只折叠、再点一下才上屏」
         val rowLongClick = View.OnLongClickListener {
+            // 常用语：长按弹「生效布局」排除弹窗，不进入多选
+            if (mode == SkbMenuMode.Phrases && !isMultiSelectMode) {
+                onPhrasesLongClick?.invoke(position)
+                return@OnLongClickListener true
+            }
             // 行内菜单正打开时，长按只负责收起菜单，不进入多选：两种手势不叠在一起
             val swipeLayout = holder.itemView.parent as? SwipeMenuLayout
             if (swipeLayout != null && (swipeLayout.isMenuOpen || swipeLayout.isMenuOpenNotEqual)) {

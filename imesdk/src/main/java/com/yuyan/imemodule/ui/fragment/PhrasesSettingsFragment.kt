@@ -26,18 +26,11 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
 
     override fun onResume() {
         super.onResume()
-        (activity as AppCompatActivity).supportActionBar?.title = "个性化短语"
+        (activity as AppCompatActivity).supportActionBar?.title = "常用语"
         onCreatePreferences(null, null)
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        val currentLayout = InputModeSwitcher.skbLayout
-        val currentModeName = when (currentLayout) {
-            InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "中文 9 键"
-            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "乱序 17"
-            else -> "拼音全键"
-        }
-
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
 
             // 1. 添加短语管理卡片
@@ -45,23 +38,23 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
                 isIconSpaceReserved = false
 
                 addPreference(
-                    "添加新个性化短语",
-                    "当前捕获模式：【$currentModeName】（焦点在输入码框时直接按键）",
+                    "添加常用语",
+                    "输入内容，可填写输入码（可选）",
                     R.drawable.ic_menu_plus
                 ) {
                     showAddPhraseDialog()
                 }
             }
 
-            // 2. 已保存的个性化短语列表卡片（数据来自引擎原生短语库）
+            // 2. 已保存的常用语列表卡片（数据来自引擎原生短语库）
             val phrases = runCatching { PhraseStore.list() }.getOrDefault(emptyList())
-            addCategory("已保存的个性化短语 (${phrases.size})") {
+            addCategory("已保存的常用语 (${phrases.size})") {
                 isIconSpaceReserved = false
 
                 if (phrases.isEmpty()) {
                     addPreference(
-                        "暂无个性化短语",
-                        "点击上方按钮添加，打字时即可在候选栏显示自定义短语",
+                        "暂无常用语",
+                        "点击上方按钮添加，打字时即可在候选栏显示常用语",
                         R.drawable.ic_menu_phrases
                     )
                 } else {
@@ -87,13 +80,6 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
         val context = requireContext()
         val isDarkUi = DialogStyleUtils.isDarkUiMode(context)
 
-        val currentLayout = InputModeSwitcher.skbLayout
-        val currentModeName = when (currentLayout) {
-            InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN -> "中文 9 键"
-            InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> "乱序 17"
-            else -> "拼音全键"
-        }
-
         // 高清晰度文字与背景配色自适应
         val labelTextColor = if (isDarkUi) Color.parseColor("#E5E7EB") else Color.parseColor("#374151")
         val inputTextColor = if (isDarkUi) Color.WHITE else Color.parseColor("#111827")
@@ -106,49 +92,37 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
             setPadding(dp(20), dp(20), dp(20), dp(16))
         }
 
-        // 顶部模式提示胶囊
-        val tvModeTip = TextView(context).apply {
-            text = "⚡ 当前捕获模式：$currentModeName"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (isDarkUi) Color.parseColor("#10B981") else Color.parseColor("#047857"))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12f)
-                setColor(if (isDarkUi) 0x2510B981.toInt() else 0x15047857.toInt())
-            }
-        }
-
         // 输入码标签与输入框
         val tvCodeLabel = TextView(context).apply {
-            text = "输入码（焦点在此框时直接点击键盘按键录入）"
+            text = "输入码（可选，多码用逗号分隔）"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(labelTextColor)
             setPadding(dp(4), dp(14), dp(4), dp(6))
         }
 
+        val existingCodes = existingPhrase?.codes?.joinToString(",").orEmpty()
         val etQuickCode = KeyCaptureEditText(context).apply {
-            hint = "按键键值"
+            hint = "输入编码"
             textSize = 15f
             setTextColor(inputTextColor)
             setHintTextColor(inputHintColor)
             setPadding(dp(14), dp(12), dp(14), dp(12))
+            isFocusable = true
+            isFocusableInTouchMode = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(10f)
                 setColor(inputBgColor)
                 setStroke(dp(1), strokeColor)
             }
-            existingPhrase?.let {
-                setText(it.displayCodes)
-            }
+            setText(existingCodes)
+            setSelection(existingCodes.length)
         }
 
         // 短语内容标签与输入框
         val tvContentLabel = TextView(context).apply {
-            text = "自定义短语内容"
+            text = "常用语内容"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(labelTextColor)
@@ -172,35 +146,32 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
             existingPhrase?.let { setText(it.content) }
         }
 
-        rootLayout.addView(tvModeTip)
         rootLayout.addView(tvCodeLabel)
         rootLayout.addView(etQuickCode)
         rootLayout.addView(tvContentLabel)
         rootLayout.addView(etContent)
 
-        val dialogTitle = if (existingPhrase != null) "编辑个性化短语" else "添加个性化短语"
+        val dialogTitle = if (existingPhrase != null) "编辑常用语" else "添加常用语"
 
         val dialog = AlertDialog.Builder(context)
             .setTitle(dialogTitle)
             .setView(rootLayout)
             .setPositiveButton("保存") { _, _ ->
-                val quickCode = etQuickCode.text.toString().trim()
                 val content = etContent.text.toString().trim()
-
-                if (quickCode.isBlank()) {
-                    Toast.makeText(context, "输入码不能为空", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
                 if (content.isBlank()) {
                     Toast.makeText(context, "短语内容不能为空", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
 
+                val code = etQuickCode.text.toString().trim()
+                // 输入码可留空，不再强制非空
+                val codes = code.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
                 existingPhrase?.let {
                     runCatching { PhraseStore.remove(it.content) }
                 }
 
-                val saved = runCatching { PhraseStore.add(listOf(quickCode.lowercase()), content) }.getOrDefault(false)
+                val saved = runCatching { PhraseStore.add(codes, content) }.getOrDefault(false)
                 if (!saved) {
                     Toast.makeText(context, "保存失败", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
@@ -209,6 +180,12 @@ class PhrasesSettingsFragment : PreferenceFragmentCompat() {
                 onCreatePreferences(null, null)
             }
             .create()
+
+        val savedMode = InputModeSwitcher.capturePhraseEditMode()
+        InputModeSwitcher.applyQwertyForPhraseEdit()
+        dialog.setOnDismissListener {
+            InputModeSwitcher.restorePhraseEditMode(savedMode)
+        }
 
         DialogStyleUtils.styleDialog(dialog, context)
         dialog.show()

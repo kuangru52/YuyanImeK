@@ -9,6 +9,7 @@ import androidx.preference.ListPreferenceDialogFragmentCompat
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.prefs.fixDialogMargin
 import com.yuyan.imemodule.prefs.restore
+import com.yuyan.imemodule.utils.DialogStyleUtils
 
 class CsListPreferenceDialogFragment : ListPreferenceDialogFragmentCompat() {
     override fun onPrepareDialogBuilder(builder: AlertDialog.Builder) {
@@ -17,6 +18,11 @@ class CsListPreferenceDialogFragment : ListPreferenceDialogFragmentCompat() {
             p.restore()
         }
         super.onPrepareDialogBuilder(builder)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (dialog as? AlertDialog)?.let { DialogStyleUtils.centerTitle(it) }
     }
 
     override fun onBindDialogView(view: View) {

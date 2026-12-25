@@ -216,13 +216,14 @@ class ThemeListFragment : Fragment() {
         val titleTv = TextView(ctx).apply {
             text = getString(R.string.new_theme)
             textSize = 18f
+            gravity = android.view.Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(ContextCompat.getColor(ctx, R.color.settings_title_text))
             val params = RelativeLayout.LayoutParams(
                 RelativeLayout.LayoutParams.WRAP_CONTENT,
                 RelativeLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_LEFT)
+                addRule(RelativeLayout.CENTER_HORIZONTAL)
                 addRule(RelativeLayout.CENTER_VERTICAL)
             }
             layoutParams = params

@@ -358,8 +358,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         val categoryKeys = category(R.string.category_keys_gestures)
 
-        val spaceLongPressVoiceInput = switch(R.string.space_long_press_voice_input, "space_long_press_voice_input_enable", true)
-
         val longPressTimeout = int(
             R.string.long_press_timeout,
             "long_press_timeout",

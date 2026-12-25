@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.DialogPreference
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.view.widget.setOnChangeListener
 import splitties.dimensions.dp
 import splitties.resources.resolveThemeAttribute
@@ -119,7 +120,7 @@ open class DialogSeekBarPreference @JvmOverloads constructor(
                 bottomMargin = dp(10)
             })
         }
-        AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setTitle(this@DialogSeekBarPreference.dialogTitle)
             .setView(dialogContent)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -133,6 +134,7 @@ open class DialogSeekBarPreference @JvmOverloads constructor(
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        DialogStyleUtils.centerTitle(dialog)
     }
 
     private fun setValue(value: Int) {

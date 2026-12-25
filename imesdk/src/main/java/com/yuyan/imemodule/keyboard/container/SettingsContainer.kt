@@ -109,6 +109,10 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         if (funItems.none { it.skbMenuMode == SkbMenuMode.VoiceInput }) {
             menuSkbFunsPreset[SkbMenuMode.VoiceInput]?.let { funItems.add(it) }
         }
+        // 老版本数据库未预置常用语入口时，兜底补一个，保证 logo 菜单可直达常用语面板
+        if (funItems.none { it.skbMenuMode == SkbMenuMode.Phrases }) {
+            menuSkbFunsPreset[SkbMenuMode.Phrases]?.let { funItems.add(it) }
+        }
 
         // 严格按照用户指定的顺序列队重排！
         val preferredOrder = listOf(

@@ -8,14 +8,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.database.dao.ClipboardDao
 import com.yuyan.imemodule.database.dao.PhraseDao
-import com.yuyan.imemodule.database.dao.QuickPhraseDao
 import com.yuyan.imemodule.database.dao.SideSymbolDao
 import com.yuyan.imemodule.database.dao.SkbFunDao
 import com.yuyan.imemodule.database.dao.UsedSymbolDao
 import com.yuyan.imemodule.database.dao.UserWordDao
 import com.yuyan.imemodule.database.entry.Clipboard
 import com.yuyan.imemodule.database.entry.Phrase
-import com.yuyan.imemodule.database.entry.QuickPhrase
 import com.yuyan.imemodule.database.entry.SideSymbol
 import com.yuyan.imemodule.database.entry.SkbFun
 import com.yuyan.imemodule.database.entry.UsedSymbol
@@ -23,7 +21,7 @@ import com.yuyan.imemodule.database.entry.UserWord
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 
-@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class, UserWord::class, QuickPhrase::class], version = 10, exportSchema = false)
+@Database(entities = [SideSymbol::class, Clipboard::class, UsedSymbol::class, Phrase::class, SkbFun::class, UserWord::class], version = 11, exportSchema = false)
 abstract class DataBaseKT : RoomDatabase() {
     abstract fun sideSymbolDao(): SideSymbolDao
     abstract fun clipboardDao(): ClipboardDao
@@ -31,7 +29,6 @@ abstract class DataBaseKT : RoomDatabase() {
     abstract fun phraseDao(): PhraseDao
     abstract fun skbFunDao(): SkbFunDao
     abstract fun userWordDao(): UserWordDao
-    abstract fun quickPhraseDao(): QuickPhraseDao
     companion object {
         @Volatile private var cachedSideSymbolsPinyin: List<SideSymbol>? = null
         @Volatile private var cachedSideSymbolsNumber: List<SideSymbol>? = null
@@ -122,7 +119,7 @@ abstract class DataBaseKT : RoomDatabase() {
 
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS quick_phrase (content TEXT PRIMARY KEY NOT NULL, time INTEGER NOT NULL)")
+                // quick_phrase 表已移除，该版本不再建表，保留空迁移以维持升级链路
             }
         }
 
@@ -150,6 +147,13 @@ abstract class DataBaseKT : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 常用语表已随引擎短语库迁移完成，不再保留 Room 实体与表
+                db.execSQL("DROP TABLE IF EXISTS quick_phrase")
+            }
+        }
+
         val instance = Room.databaseBuilder(Launcher.instance.context, DataBaseKT::class.java, "ime_db")
             .allowMainThreadQueries()
             .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
@@ -162,6 +166,7 @@ abstract class DataBaseKT : RoomDatabase() {
             .addMigrations(MIGRATION_7_8)
             .addMigrations(MIGRATION_8_9)
             .addMigrations(MIGRATION_9_10)
+            .addMigrations(MIGRATION_10_11)
             .addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)

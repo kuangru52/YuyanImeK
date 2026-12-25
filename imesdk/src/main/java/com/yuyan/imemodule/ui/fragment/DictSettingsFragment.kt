@@ -31,7 +31,7 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.wrapContent
 
 /**
- * "用户词库" 顶层 Tab 页面：【个性化短语】/【导入词库】两个分栏 (完全对齐主题页面设计)
+ * "用户词库" 顶层 Tab 页面：【常用语】/【导入词库】两个分栏 (完全对齐主题页面设计)
  *
  * 自造词（中文的、英文的）都不单独占分栏：它们就是"用户自己打过的词"，由引擎 userdb /
  * 英文自动学习在后台记着，直接在候选栏长按删除即可，单独列一个页面对用户没有实际价值（用户反馈）。
@@ -66,7 +66,7 @@ class DictSettingsFragment : Fragment() {
 
         TabLayoutMediator(tabLayout, viewPager) { tab, position ->
             tab.text = when (position) {
-                0 -> "个性化短语"
+                0 -> "常用语"
                 else -> "导入词库"
             }
         }.attach()
@@ -131,7 +131,7 @@ class DictSettingsFragment : Fragment() {
     private fun updateFabForPage(position: Int) {
         if (!::fab.isInitialized) return
         fab.contentDescription = when (position) {
-            0 -> "添加新个性化短语"
+            0 -> "添加常用语"
             else -> "从手机文件管理器选择词库文件导入"
         }
     }

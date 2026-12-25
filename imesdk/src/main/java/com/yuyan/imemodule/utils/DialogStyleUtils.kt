@@ -4,12 +4,25 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import splitties.dimensions.dp
 
 object DialogStyleUtils {
+
+    /**
+     * 将弹窗标题水平居中（标题视图为空或已被自定义替换时直接忽略）
+     */
+    fun centerTitle(dialog: AlertDialog) {
+        val title = dialog.findViewById<TextView>(android.R.id.title)
+            ?: dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)
+            ?: return
+        title.gravity = Gravity.CENTER
+        title.textAlignment = View.TEXT_ALIGNMENT_CENTER
+    }
 
     /**
      * 判断当前系统/设置页面 Activity 是否处于夜间暗色模式
@@ -31,6 +44,8 @@ object DialogStyleUtils {
 
         dialog.setOnShowListener {
             val window = dialog.window ?: return@setOnShowListener
+
+            centerTitle(dialog)
 
             // 1. 设置 20dp 柔和圆角卡片背景
             val bgDrawable = GradientDrawable().apply {

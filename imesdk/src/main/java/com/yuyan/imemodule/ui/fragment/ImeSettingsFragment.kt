@@ -130,13 +130,13 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                 )
                 addDestinationPreference(
                     R.string.clipboard,
-                    "剪切板历史与快捷常用语",
+                    "剪切板历史与常用语",
                     R.drawable.ic_menu_clipboard,
                     R.id.clipboardSettingsFragment,
                 )
                 addDestinationPreference(
                     "用户词库",
-                    "扩展词库导入与个性化短语设置",
+                    "扩展词库导入与常用语设置",
                     R.drawable.ic_menu_phrases,
                     R.id.dictSettingsFragment,
                 )
