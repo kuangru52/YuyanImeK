@@ -279,19 +279,28 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         return true
     }
 
-    /** 倒退一个「视觉字符」需要删掉多少个 UTF-16 char：代理对算 2，变体选择符 / 肤色修饰符 / ZWJ 一并吞掉 */
+    /** 倒退一个「视觉字符」需要删掉多少个 UTF-16 char：代理对算 2，变体选择符 / 肤色修饰符 / ZWJ 一并吞掉；区域指示符成对构成国旗，整体吞掉 */
     private fun graphemeBackspaceLength(tail: String): Int {
         if (tail.isEmpty()) return 1
         fun codePointStartBefore(index: Int): Int {
             return if (index >= 2 && Character.isLowSurrogate(tail[index - 1]) && Character.isHighSurrogate(tail[index - 2])) index - 2 else index - 1
         }
+        fun isCombining(cp: Int) = cp == 0xFE0E || cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
+        fun isRegionalIndicator(cp: Int) = cp in 0x1F1E6..0x1F1FF
         var cut = codePointStartBefore(tail.length)
         while (cut > 0) {
-            val start = codePointStartBefore(cut)
-            val codePoint = tail.codePointAt(start)
-            val isCombining = codePoint == 0xFE0E || codePoint == 0xFE0F || codePoint == 0x200D || codePoint in 0x1F3FB..0x1F3FF
-            if (!isCombining) break
-            cut = start
+            val codePoint = tail.codePointAt(cut)
+            if (isRegionalIndicator(codePoint)) {
+                // 区域指示符成对构成一面国旗：前面紧邻也是 RI 时把前一个一起删掉；只剩单个残留 RI 时就只删它自己
+                val prevStart = codePointStartBefore(cut)
+                if (prevStart >= 0 && isRegionalIndicator(tail.codePointAt(prevStart))) {
+                    cut = prevStart
+                    continue
+                }
+                break
+            }
+            if (!isCombining(codePoint)) break
+            cut = codePointStartBefore(cut)
             // ZWJ 前面还有一个完整的字符，一起删掉（👨‍👩‍👧 这类组合表情）
             if (codePoint == 0x200D && cut > 0) cut = codePointStartBefore(cut)
         }
