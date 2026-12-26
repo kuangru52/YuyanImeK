@@ -101,13 +101,13 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                 addDestinationPreference(
                     R.string.keyboard_blur_title,
                     "键盘背景高斯模糊与透明度设置",
-                    R.drawable.ic_menu_theme,
+                    R.drawable.ic_menu_wallpaper,
                     R.id.keyboardBlurFragment,
                 )
                 addDestinationPreference(
                     "按键客制化",
                     "单个按键上滑符号、手势与外观独立定制",
-                    R.drawable.ic_menu_keyboard,
+                    R.drawable.ic_menu_custom,
                     R.id.keyCustomizationFragment,
                 )
             }
@@ -119,7 +119,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                 addDestinationPreference(
                     R.string.setting_ime_input,
                     "拼音、双拼方案与出词习惯",
-                    R.drawable.ic_menu_language,
+                    R.drawable.ic_menu_setting,
                     R.id.inputSettingsFragment,
                 )
                 addDestinationPreference(
@@ -145,7 +145,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                 addDestinationPreference(
                     R.string.data_privacy,
                     getString(R.string.data_privacy_summary),
-                    R.drawable.ic_menu_reset,
+                    R.drawable.ic_menu_privacy,
                     R.id.dataPrivacyFragment,
                 )
             }

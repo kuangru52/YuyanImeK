@@ -120,13 +120,13 @@ class ImportedDictsFragment : CsPreferenceFragment() {
                 addPreference(
                     "支持的本地词库格式与规则",
                     "支持搜狗 .scel/.bin、百度 .bdict/.txt、QQ .qcel/.txt 等拼音词库；.txt 按内容识别。导入后自动生成派生词库，不改动原方案文件。",
-                    R.drawable.ic_menu_phrases
+                    R.drawable.ic_menu_feedback
                 )
 
                 addPreference(
                     "搜狗输入法细胞词库",
                     "https://pinyin.sogou.com/dict/",
-                    R.drawable.ic_menu_language
+                    R.drawable.ic_brand_sogou
                 ) {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://pinyin.sogou.com/dict/"))
                     runCatching { startActivity(intent) }
@@ -135,7 +135,7 @@ class ImportedDictsFragment : CsPreferenceFragment() {
                 addPreference(
                     "QQ输入法分类词库",
                     "https://cdict.qq.pinyin.cn/",
-                    R.drawable.ic_menu_language
+                    R.drawable.ic_brand_qq
                 ) {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://cdict.qq.pinyin.cn/"))
                     runCatching { startActivity(intent) }
@@ -144,7 +144,7 @@ class ImportedDictsFragment : CsPreferenceFragment() {
                 addPreference(
                     "百度输入法官方词库",
                     "https://shurufa.baidu.com/dict",
-                    R.drawable.ic_menu_language
+                    R.drawable.ic_brand_baidu
                 ) {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://shurufa.baidu.com/dict"))
                     runCatching { startActivity(intent) }
