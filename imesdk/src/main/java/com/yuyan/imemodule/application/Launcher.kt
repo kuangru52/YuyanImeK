@@ -161,6 +161,21 @@ class Launcher {
     }
 
     /**
+     * 一次性迁移：把出厂内置/历史遗留常用语统一转为无输入码（本地空码），并清掉调试残留。
+     * 用偏好标记保证只跑一次，之后用户新建的有码短语不受影响。
+     */
+    private fun normalizeLegacyPhrasesOnce() {
+        try {
+            val prefs = AppPrefs.getInstance().internal
+            if (prefs.phraseBuiltinNormalized.getValue() >= 1) return
+            com.yuyan.inputmethod.PhraseStore.normalizeLegacyPhrases()
+            prefs.phraseBuiltinNormalized.setValue(1)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /**
      * 可以在子线程初始化的操作
      */
     private fun onInitDataChildThread() {
@@ -174,6 +189,7 @@ class Launcher {
             ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
             InputDispatcher.resetIme()  // 解决词库复制慢，导致先调用初始化问题
             migratePhrasesToEngine()
+            normalizeLegacyPhrasesOnce()
             YuyanEmojiCompat.init(context)
             // 初始化键盘主题（调度至主线程执行，防止跨线程触发 AppCompat 异常）
             val isFollowSystemDayNight = prefs.followSystemDayNightTheme.getValue()

@@ -20,6 +20,11 @@ object PhraseStore {
     private const val LOCAL_PREFS = "phrase_local_entries"
     private const val LOCAL_KEY = "entries"
 
+    /** 历史调试残留条目：启动迁移时直接清除 */
+    private val REMOVED_CONTENTS = listOf(
+        "「14键全拼」已经不在列表里。",
+    )
+
     private val t9KeyLetters = "adgjmptw".toSet()
 
     data class Entry(
@@ -47,7 +52,11 @@ object PhraseStore {
             .toList()
         val local = readLocal()
         val seen = native.map { it.content }.toMutableSet()
-        return native + local.filter { seen.add(it.content) }
+        val merged = native + local.filter { seen.add(it.content) }
+        // 与原版短语/剪贴板一致：置顶(keep)在前，其余按更新时间新到旧；排序稳定，时间相同保持原相对顺序
+        return merged.sortedWith(
+            compareByDescending(Entry::keep).thenByDescending(Entry::updatedAt)
+        )
     }
 
     fun query(code: String): List<Entry> {
@@ -84,6 +93,22 @@ object PhraseStore {
         val removedLocal = local.any { it.content == content }
         if (removedLocal) writeLocal(local.filter { it.content != content })
         return removedNative || removedLocal
+    }
+
+    /**
+     * 一次性迁移：出厂内置与历史遗留常用语统一改为无输入码（本地空码，不按码匹配、不绑生效布局）。
+     * 仅在老版本升级 / 首次启动时由 Launcher 跑一次；之后用户新建的有码短语不受影响。
+     * 调试残留条目直接删除；其余现有条目去码并保留置顶(keep)状态。
+     */
+    fun normalizeLegacyPhrases() {
+        REMOVED_CONTENTS.forEach { content ->
+            if (list().any { it.content == content }) remove(content)
+        }
+        list().forEach { entry ->
+            if (entry.codes.isNotEmpty()) {
+                add(emptyList(), entry.content, entry.keep)
+            }
+        }
     }
 
     /**

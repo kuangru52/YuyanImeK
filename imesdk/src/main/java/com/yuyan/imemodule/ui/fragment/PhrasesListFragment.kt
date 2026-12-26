@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -231,6 +233,20 @@ class PhrasesListFragment : CsPreferenceFragment() {
             pillRow.addView(pill, lp)
         }
 
+        // 输入码留空时不选「生效布局」：空码短语只存本地、不按码匹配，布局归属无意义
+        fun syncLayoutVisibility(show: Boolean) {
+            tvLayoutLabel.visibility = if (show) View.VISIBLE else View.GONE
+            layoutBox.visibility = if (show) View.VISIBLE else View.GONE
+        }
+        syncLayoutVisibility(existingCodes.isNotBlank())
+        etQuickCode.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                syncLayoutVisibility(!s.toString().trim().isEmpty())
+            }
+        })
+
         rootLayout.addView(tvCodeLabel)
         rootLayout.addView(etQuickCode)
         rootLayout.addView(tvContentLabel)
@@ -261,8 +277,10 @@ class PhrasesListFragment : CsPreferenceFragment() {
 
                 val saved = runCatching { PhraseStore.add(codes, content) }.getOrDefault(false)
                 if (saved) {
-                    layoutOptions.forEachIndexed { index, key ->
-                        PhraseLayoutStore.setExcluded(content, key, !selectedStates[index])
+                    if (codes.isNotEmpty()) {
+                        layoutOptions.forEachIndexed { index, key ->
+                            PhraseLayoutStore.setExcluded(content, key, !selectedStates[index])
+                        }
                     }
                     Toast.makeText(context, "保存成功", Toast.LENGTH_SHORT).show()
                     onCreatePreferences(null, null)
