@@ -319,7 +319,7 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
             setImageResource(if (isLockSymbol) R.drawable.icon_symbol_lock_pretty else R.drawable.icon_symbol_unlock_pretty)
             drawable?.setTint(activeTheme.keyTextColor)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val sz = dp(28)
+            val sz = dp(20)
             val lp = LinearLayout.LayoutParams(sz, sz).apply {
                 setMargins(0, 0, if (isLockSymbol) dp(10) else dp(0), 0)
             }
@@ -341,7 +341,7 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
             setImageResource(R.drawable.icon_symbol_delete_line)
             drawable?.setTint(activeTheme.keyTextColor)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val sz = dp(28)
+            val sz = dp(20)
             val lp = LinearLayout.LayoutParams(sz, sz)
             layoutParams = lp
             visibility = if (isLockSymbol) View.VISIBLE else View.GONE
